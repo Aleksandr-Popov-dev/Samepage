@@ -8,7 +8,7 @@ struct MyAppTests {
         var creationCount = 0
         let app = MyApp {
             creationCount += 1
-            return ContentView()
+            return ContentView(viewModel: AppDependencies().makeAuthViewModel())
         }
 
         #expect(creationCount == 1)

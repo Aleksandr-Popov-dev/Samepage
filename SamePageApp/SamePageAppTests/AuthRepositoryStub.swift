@@ -1,0 +1,36 @@
+import Foundation
+@testable import SamePageApp
+
+@MainActor
+final class AuthRepositoryStub: AuthRepositoryProtocol {
+    var calls = 0
+    var account = ""
+    var username: String?
+    var password = ""
+    var onRequest: () async throws -> Void = {}
+
+    func login(login: String, password: String) async throws -> AuthSession {
+        try await request(login, nil, password)
+    }
+
+    func register(email: String, username: String, password: String) async throws -> AuthSession {
+        try await request(email, username, password)
+    }
+
+    private func request(_ account: String, _ username: String?, _ password: String) async throws -> AuthSession {
+        calls += 1
+        self.account = account
+        self.username = username
+        self.password = password
+        try await onRequest()
+        return AuthSession(
+            user: UserMe(
+                id: UUID(), username: username ?? "reader", email: "reader@example.com",
+                fullName: "", avatarURL: nil
+            ),
+            accessToken: UUID().uuidString,
+            refreshToken: UUID().uuidString,
+            expiresIn: 900
+        )
+    }
+}
