@@ -39,7 +39,10 @@ final class BookImportTests: BookRepositoryProtocol {
 
     @Test
     func cancellationAndRepeatedTapDoNotPublishAnError() async {
-        let model = BookViewModel(importBook: ImportBookUseCase(repository: self))
+        let model = BookViewModel(
+            importBook: ImportBookUseCase(repository: self),
+            paginateBook: PaginateBookUseCase(service: PaginationService())
+        )
         let file = URL.temporaryDirectory.appending(path: "file.epub")
         onImport = { [weak model] in
             #expect(model?.isImporting == true)

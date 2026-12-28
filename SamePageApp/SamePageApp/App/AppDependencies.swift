@@ -15,7 +15,10 @@ struct AppDependencies {
 
     func makeBookViewModel() -> BookViewModel {
         let repository = BookRepository(parser: EpubParserService())
-        return BookViewModel(importBook: ImportBookUseCase(repository: repository))
+        return BookViewModel(
+            importBook: ImportBookUseCase(repository: repository),
+            paginateBook: PaginateBookUseCase(service: PaginationService())
+        )
     }
 
     func makeAuthViewModel() -> AuthViewModel {

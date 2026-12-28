@@ -7,16 +7,22 @@ final class BookViewModel: ObservableObject {
 
     @Published private(set) var book: Book?
     @Published private(set) var isImporting = false
+    @Published private(set) var pagination: BookPagination?
+    @Published private(set) var isPaginating = false
     @Published private(set) var errorMessage: String?
 
     // MARK: - Dependencies
 
     private let importBook: ImportBookUseCase
+    private let paginateBook: PaginateBookUseCase
+    private var pageStyle: PageStyle?
+    private var paginationTask: Task<BookPagination?, Error>?
 
     // MARK: - Init
 
-    init(importBook: ImportBookUseCase) {
+    init(importBook: ImportBookUseCase, paginateBook: PaginateBookUseCase) {
         self.importBook = importBook
+        self.paginateBook = paginateBook
     }
 
     // MARK: - Public Methods
@@ -24,10 +30,12 @@ final class BookViewModel: ObservableObject {
     func openFile(_ url: URL) async {
         guard isImporting == false else { return }
         isImporting = true
-        defer { isImporting = false }
         do {
+            defer { isImporting = false }
             let imported = try await importBook.execute(from: url)
             try Task.checkCancellation()
+            paginationTask?.cancel()
+            pagination = nil
             book = imported
             errorMessage = nil
         } catch is CancellationError {
@@ -36,6 +44,36 @@ final class BookViewModel: ObservableObject {
             if Task.isCancelled == false {
                 errorMessage = message(for: error as? BookImportError ?? .accessDenied)
             }
+            return
+        }
+        if let pageStyle { await paginate(for: pageStyle.size) }
+    }
+
+    func paginate(for size: CGSize, position: ReadingPosition? = nil) async {
+        let style = PageStyle(size: size)
+        guard style.canFitText else { return }
+        pageStyle = style
+        guard let book else { return }
+        paginationTask?.cancel()
+        isPaginating = true
+        let previous = position ?? pagination?.position
+        let task = Task { [paginateBook] in
+            try await paginateBook.execute(book, style: style, previous: previous)
+        }
+        paginationTask = task
+        let result = await withTaskCancellationHandler {
+            await task.result
+        } onCancel: {
+            task.cancel()
+        }
+        guard paginationTask == task else { return }
+        paginationTask = nil
+        isPaginating = false
+        guard Task.isCancelled == false else { return }
+        switch result {
+        case .success(let layout): pagination = layout
+        case .failure(is CancellationError): break
+        case .failure: pagination = nil
         }
     }
 
