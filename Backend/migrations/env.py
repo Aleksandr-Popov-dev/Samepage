@@ -3,6 +3,7 @@ import asyncio
 from alembic import context
 from sqlalchemy.engine import Connection
 
+import app.models  # noqa: F401 — регистрация таблиц в Base.metadata
 from app.core.config import Settings, database_url
 from app.db.base import Base
 from app.db.session import create_engine

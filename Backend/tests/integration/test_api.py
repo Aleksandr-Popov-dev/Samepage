@@ -1,10 +1,10 @@
 import logging
 import secrets
 from collections.abc import AsyncIterator
-from copy import deepcopy
 from uuid import UUID, uuid4
 
 import pytest
+from fastapi import APIRouter
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import Integer, Uuid, column, func, select, values
 
@@ -23,11 +23,8 @@ class Payload(ApiModel):
 
 
 @pytest.fixture
-async def client(
-    settings: Settings, monkeypatch: pytest.MonkeyPatch
-) -> AsyncIterator[AsyncClient]:
-    router = deepcopy(main.router)
-    monkeypatch.setattr(main, "router", router)
+async def client(settings: Settings) -> AsyncIterator[AsyncClient]:
+    router = APIRouter(prefix=main.router.prefix)
 
     @router.post("/probe")
     async def echo(body: Payload) -> Payload:
@@ -58,6 +55,7 @@ async def client(
         return Page(items=list(items), total=total, **params.model_dump())
 
     app = main.create_app(settings)
+    app.include_router(router)
     async with app.router.lifespan_context(app):
         transport = ASGITransport(app=app, raise_app_exceptions=False)
         async with AsyncClient(

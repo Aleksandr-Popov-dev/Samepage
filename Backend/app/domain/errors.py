@@ -5,6 +5,9 @@ class ErrorCode(StrEnum):
     NOT_AUTHENTICATED = "not_authenticated"
     TOKEN_EXPIRED = "token_expired"
     INVALID_TOKEN = "invalid_token"
+    EMAIL_TAKEN = "email_taken"
+    USERNAME_TAKEN = "username_taken"
+    INVALID_CREDENTIALS = "invalid_credentials"
 
 
 class DomainError(Exception):
