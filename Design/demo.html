@@ -48,7 +48,7 @@ svg { flex: none; display: block }
 .caption { color: #929298; font-size: 11px; font-weight: 600; letter-spacing: 1.45px; text-transform: uppercase; margin: 12px 12px 13px }
 .group { margin-bottom: 4px }
 .group button { width: 100%; text-align: left; justify-content: flex-start }
-.group button:hover, .device:hover, #reveal:hover { background-color: #ffffff08; color: white }
+.group button:hover, #reveal:hover { background-color: #ffffff08; color: white }
 .section { font-size: 15px; font-weight: 530; letter-spacing: -.2px; padding: 0 12px; height: 43px; gap: 13px; color: #d3d3d7 }
 .section .ico { color: #a4a4ab; width: 20px }
 .section.current { color: white }
@@ -62,11 +62,6 @@ svg { flex: none; display: block }
 .option, .sub { position: relative; min-height: 35px; padding: 8px 11px; font-size: 14px; letter-spacing: -.12px; color: #acacb3; border-radius: 9px }
 .option[aria-current=true] { color: #ff9146; background: #ff7b221b; font-weight: 550 }
 .option[aria-current=true]:after { content: ""; height: 6px; width: 6px; border-radius: 50%; background: var(--orange); margin-left: auto }
-.devices { padding: 18px 22px 23px }
-.switch { display: flex; padding: 4px; background: #0c0c0e; border-radius: 13px; gap: 3px }
-.device { border-radius: 9px; font-size: 13px; font-weight: 520; height: 34px; flex: 1; color: #93939b }
-.device .ico { width: 17px; height: 17px }
-.device[aria-pressed=true] { background: #2b2b2f; color: #fff; box-shadow: 0 1px 5px #0006 }
 #reveal, #shade { display: none }
 .stage {
     position: relative; flex: 1; min-width: 0; display: grid; place-items: center; overflow: hidden;
@@ -282,18 +277,6 @@ p { line-height: 1.44 }
 .confirm h2 { font-size: 20px; margin-bottom: 10px }
 .confirm .row { margin-top: 20px }
 .confirm button { flex: 1 }
-#frame.tablet { --edge: 24px; --radius: 22px; --top: 38px; width: 858px; height: 1128px; --inset: 28px }
-.tablet .status { padding: 0 22px; font-size: 15px }
-.tablet .status:before, .tablet:before, .tablet:after { display: none }
-.tablet .sheet { width: 500px; border-radius: 32px; margin: auto; padding: 20px 28px 30px }
-.tablet .sheet:before { display: none }
-.tablet #screen.lit:before { width: 640px; height: 740px; top: -310px }
-.tablet .hero { width: 340px }
-.tablet .filters button { font-size: 16px }
-.tablet .reader { padding: 30px 70px 20px }
-.tablet .page { font-size: 24px; max-width: 460px }
-.tablet .page h1 { font-size: 37px; margin: 28px 0 42px }
-.tablet .page h2 { font-size: 29px; margin: 21px 0 33px }
 @media (max-width: 760px) {
     #sidebar { position: absolute; inset: 0 auto 0 0; width: min(310px, 85vw); transform: translateX(-101%); transition: transform .18s }
     body.open #sidebar { transform: none }
@@ -304,7 +287,6 @@ p { line-height: 1.44 }
 }
 @media (max-height: 780px) {
     .brand { padding-block: 18px }
-    .devices { padding-block: 12px }
     .section { height: 38px }
     .option, .sub { min-height: 31px; padding-block: 6px }
 }
@@ -327,7 +309,6 @@ p { line-height: 1.44 }
 <aside id="sidebar">
     <div class="brand"><svg class="logo"><use href="#mark"/></svg>SamePage <span class="badge">Демо</span></div>
     <nav id="menu" aria-label="Состояния экранов"></nav>
-    <div class="devices"><div class="switch" aria-label="Устройство"></div></div>
 </aside>
 <main class="stage">
     <div id="frame">
@@ -362,8 +343,6 @@ const icons = {
     exit: '<path d="M21 12H9m7-5 5 5-5 5M10 3H5Q3 3 3 5v14q0 2 2 2h5"/>',
     next: '<path d="m9 6 6 6-6 6"/>',
     folder: '<path d="M2 18V6q0-2 2-2h5l2 3h8q2 0 2 2v1M4 20h15q1 0 1.5-1.5l2-7Q23 10 21 10H7q-1.5 0-2 1.5l-2 6Q2 20 4 20Z"/>',
-    phone: '<rect x="5.5" y="2" width="13" height="20" rx="3"/><path d="M11 19h2"/>',
-    tablet: '<rect x="3" y="2" width="18" height="20" rx="3"/><path d="M11 19h2"/>',
     menu: '<path d="M3 6h18M3 12h18M3 18h18"/>',
     search: '<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>',
     bell: '<path d="M5 10a7 7 0 0 1 14 0c0 5 2 5 2 7H3c0-2 2-2 2-7M10 20q2 3 4 0"/>',
@@ -488,7 +467,7 @@ groups.forEach(([key, title, states]) => {
         else for (const child of Object.keys(label)) paths.set(child, [key, id]);
     }
 });
-let expanded = new Set(), active, tablet = false;
+let expanded = new Set(), active;
 function menuOptions(items) {
     return '<div class="options">' + Object.entries(items).map(([id, title]) =>
         typeof title === 'string'
@@ -516,15 +495,6 @@ function fit() {
     const gap = stage.clientHeight < 700 ? 16 : 54;
     const scale = Math.min(1, (stage.clientWidth - 16) / frame.offsetWidth, (stage.clientHeight - gap) / frame.offsetHeight);
     frame.style.setProperty('--scale', scale);
-}
-function device(isTablet) {
-    tablet = isTablet;
-    frame.classList.toggle('tablet', tablet);
-    $('.switch').innerHTML = ['iPhone','iPad'].map((name, i) =>
-        btn('device:' + i, icon(i ? 'tablet' : 'phone') + name, 'device', `aria-pressed="${!!i === tablet}"`)
-    ).join('');
-    fit();
-    fitReader();
 }
 $('#reveal').innerHTML = icon('menu') + 'Состояния';
 function drawer(open) {
@@ -1194,7 +1164,6 @@ document.addEventListener('click', event => {
     if (!target) return;
     const [cmd,arg] = target.dataset.act.split(':');
     if (cmd === 'state') return select(arg);
-    if (cmd === 'device') { device(arg === '1'); drawer(false); return; }
     if (cmd === 'expand') {
         const open = expanded.has(arg);
         if (groups.some(([key])=>key === arg)) expanded.clear();
@@ -1226,7 +1195,7 @@ document.addEventListener('keydown', event => {
     if (dialog === 'edit') interact('save');
     else interact('enter');
 });
-device(false);
+fit();
 select('empty');
 </script>
 </body>
