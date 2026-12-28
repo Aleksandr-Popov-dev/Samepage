@@ -34,6 +34,10 @@ class LoginRequest(ApiModel):
     password: SecretStr
 
 
+class RefreshTokenRequest(ApiModel):
+    refresh_token: SecretStr
+
+
 class UserMe(ApiModel):
     id: UUID
     username: str

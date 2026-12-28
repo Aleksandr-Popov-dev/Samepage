@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.domain.errors import DomainError, ErrorCode
-from app.models import User
+from app.models import RefreshToken, User
 from app.repositories.auth import AuthRepository
 from app.services.auth import AuthService
 
@@ -51,7 +51,7 @@ async def test_unknown_login_checks_dummy_hash(
     assert extract_parameters(dummy).type == Type.ID
     assert candidate == password
     repository.by_email.assert_not_awaited()
-    repository.add_refresh_token.assert_not_called()
+    repository.add_refresh_token.assert_not_awaited()
 
 
 async def test_login_uses_settings_and_profile(
@@ -101,4 +101,96 @@ async def test_registration_conflict(
     with pytest.raises(DomainError) as error:
         await service.register("a@example.com", "reader", secrets.token_hex())
     assert error.value.code == code
-    repository.add_refresh_token.assert_not_called()
+    repository.add_refresh_token.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("elapsed", "allowed"),
+    [
+        (timedelta(seconds=29, microseconds=999999), True),
+        (timedelta(seconds=30), True),
+        (timedelta(seconds=30, microseconds=1), False),
+    ],
+)
+async def test_refresh_retry_boundary(
+    service: AuthService,
+    repository: MagicMock,
+    elapsed: timedelta,
+    allowed: bool,
+) -> None:
+    now = datetime.now(UTC)
+    user = User(
+        id=uuid4(), email="a@example.com", username="abc", full_name=""
+    )
+    family_id = uuid4()
+    replacement = RefreshToken(
+        id=uuid4(), family_id=family_id, expires_at=now + timedelta(days=1)
+    )
+    old = RefreshToken(
+        family_id=family_id,
+        revoked_at=now - elapsed,
+        replaced_by_id=replacement.id,
+        expires_at=now + timedelta(days=1),
+    )
+    repository.lock_session.return_value = (user, old)
+    repository.refresh_by_id.return_value = replacement
+    repository.add_refresh_token.return_value = uuid4()
+    with patch("app.services.auth.datetime") as clock:
+        clock.now.return_value = now
+        if allowed:
+            pair = await service.refresh(secrets.token_urlsafe())
+            assert pair.user.id == user.id
+            assert old.revoked_at == now - elapsed
+            assert replacement.revoked_at == now
+            assert (
+                old.replaced_by_id == repository.add_refresh_token.return_value
+            )
+            values = repository.add_refresh_token.call_args.kwargs
+            assert values["family_id"] == family_id
+            assert values["expires_at"] == now + timedelta(days=2)
+            repository.revoke_family.assert_not_awaited()
+        else:
+            with pytest.raises(DomainError) as error:
+                await service.refresh(secrets.token_urlsafe())
+            assert error.value.code == ErrorCode.INVALID_REFRESH_TOKEN
+            repository.revoke_family.assert_awaited_once_with(family_id, now)
+            repository.add_refresh_token.assert_not_awaited()
+
+
+async def test_expiry_is_exclusive(
+    service: AuthService, repository: MagicMock
+) -> None:
+    now = datetime.now(UTC)
+    repository.lock_session.return_value = (
+        User(),
+        RefreshToken(expires_at=now),
+    )
+    with patch("app.services.auth.datetime") as clock:
+        clock.now.return_value = now
+        with pytest.raises(DomainError) as error:
+            await service.refresh(secrets.token_urlsafe())
+    assert error.value.code == ErrorCode.INVALID_REFRESH_TOKEN
+    repository.add_refresh_token.assert_not_awaited()
+
+
+@pytest.mark.parametrize("missing", ["sub", "type", "iat", "exp"])
+async def test_access_requires_all_claims(
+    service: AuthService, repository: MagicMock, missing: str
+) -> None:
+    issued = int(datetime.now(UTC).timestamp())
+    claims = {
+        "sub": str(uuid4()),
+        "type": "access",
+        "iat": issued,
+        "exp": issued + 60,
+    }
+    del claims[missing]
+    token = jwt.encode(
+        claims,
+        service.settings.jwt_secret.get_secret_value(),
+        algorithm="HS256",
+    )
+    with pytest.raises(DomainError) as error:
+        await service.current_user(token)
+    assert error.value.code == ErrorCode.INVALID_TOKEN
+    repository.by_id.assert_not_awaited()

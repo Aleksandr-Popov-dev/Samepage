@@ -12,9 +12,10 @@ from alembic import command
 from alembic.config import Config
 from argon2 import PasswordHasher, Type, extract_parameters
 from fastapi import FastAPI
-from httpx import ASGITransport, AsyncClient
+from httpx import ASGITransport, AsyncClient, Response
 from sqlalchemy import delete, select
 
+from app.api.dependencies.auth import CurrentUser
 from app.core.config import Settings
 from app.main import create_app
 from app.models import RefreshToken, User
@@ -22,6 +23,9 @@ from app.repositories.auth import AuthRepository
 
 REGISTER = "/api/v1/auth/register"
 LOGIN = "/api/v1/auth/login"
+REFRESH = "/api/v1/auth/refresh"
+LOGOUT = "/api/v1/auth/logout"
+PROTECTED = "/api/v1/probe/current-user"
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -34,6 +38,11 @@ def migrate(settings: Settings) -> None:
 @pytest.fixture
 async def app(settings: Settings) -> AsyncIterator[FastAPI]:
     application = create_app(settings)
+
+    @application.get(PROTECTED)
+    async def current_user(user: CurrentUser) -> UUID:
+        return user.id
+
     async with application.router.lifespan_context(application):
         yield application
 
@@ -282,7 +291,7 @@ async def test_registration_is_atomic(
 ) -> None:
     with monkeypatch.context() as context:
 
-        def fail(self: AuthRepository, **kwargs: object) -> None:
+        async def fail(self: AuthRepository, **kwargs: object) -> None:
             raise RuntimeError("Ошибка сохранения сессии")
 
         context.setattr(AuthRepository, "add_refresh_token", fail)
@@ -291,3 +300,285 @@ async def test_registration_is_atomic(
         assert response.json()["error"]["code"] == "internal_error"
 
     assert (await client.post(REGISTER, json=account)).status_code == 201
+
+
+def assert_unauthorized(response: Response, code: str, message: str) -> None:
+    assert response.status_code == 401
+    assert response.headers["WWW-Authenticate"] == "Bearer"
+    assert response.json() == {"error": {"code": code, "message": message}}
+
+
+def assert_invalid_refresh(response: Response) -> None:
+    assert_unauthorized(
+        response, "invalid_refresh_token", "Сессия истекла, войдите снова"
+    )
+
+
+@pytest.fixture
+async def refresh_token(client: AsyncClient, account: dict[str, str]) -> str:
+    response = await client.post(REGISTER, json=account)
+    assert response.status_code == 201
+    return response.json()["refresh_token"]
+
+
+async def another_login(client: AsyncClient, account: dict[str, str]) -> str:
+    response = await client.post(
+        LOGIN,
+        json={"login": account["username"], "password": account["password"]},
+    )
+    assert response.status_code == 200
+    return response.json()["refresh_token"]
+
+
+async def rotate(client: AsyncClient, token: str) -> str:
+    response = await client.post(REFRESH, json={"refresh_token": token})
+    assert response.status_code == 200
+    return response.json()["refresh_token"]
+
+
+async def stored_token(app: FastAPI, raw: str) -> RefreshToken:
+    digest = hashlib.sha256(raw.encode()).hexdigest()
+    async with app.state.session_factory() as session:
+        row = await session.scalar(
+            select(RefreshToken).where(RefreshToken.token_hash == digest)
+        )
+        assert row is not None
+        return row
+
+
+async def test_protected_route(
+    client: AsyncClient, account: dict[str, str], settings: Settings
+) -> None:
+    result = (await client.post(REGISTER, json=account)).json()
+    client.headers.pop("Authorization")
+    assert_unauthorized(
+        await client.get(PROTECTED), "not_authenticated", "Требуется вход"
+    )
+
+    async def probe(header: str) -> Response:
+        return await client.get(PROTECTED, headers={"Authorization": header})
+
+    success = await probe(f"Bearer {result['access_token']}")
+    assert success.status_code == 200
+    assert success.json() == result["user"]["id"]
+
+    secret = settings.jwt_secret.get_secret_value()
+    now = int(datetime.now(UTC).timestamp())
+    claims = {
+        "sub": result["user"]["id"],
+        "type": "access",
+        "iat": now - 60,
+        "exp": now + 60,
+    }
+    expired = jwt.encode({**claims, "exp": now}, secret, algorithm="HS256")
+    assert_unauthorized(
+        await probe(f"Bearer {expired}"),
+        "token_expired",
+        "Срок действия токена истёк",
+    )
+    for header in ("Basic abc", "Bearer", f"Bearer {result['refresh_token']}"):
+        assert_unauthorized(
+            await probe(header), "invalid_token", "Недействительный токен"
+        )
+    for token in (
+        jwt.encode(claims, secrets.token_hex(32), algorithm="HS256"),
+        jwt.encode(claims, secret, algorithm="HS384"),
+        jwt.encode({**claims, "type": "refresh"}, secret, algorithm="HS256"),
+        jwt.encode({**claims, "sub": "bad-id"}, secret, algorithm="HS256"),
+        jwt.encode({**claims, "sub": str(uuid4())}, secret, algorithm="HS256"),
+        jwt.encode({**claims, "iat": now + 30}, secret, algorithm="HS256"),
+        jwt.encode({**claims, "exp": []}, secret, algorithm="HS256"),
+    ):
+        assert_unauthorized(
+            await probe(f"Bearer {token}"),
+            "invalid_token",
+            "Недействительный токен",
+        )
+
+
+async def test_rotation_and_retry(
+    app: FastAPI,
+    client: AsyncClient,
+    settings: Settings,
+    account: dict[str, str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO)
+    original = (await client.post(REGISTER, json=account)).json()
+    first = original["refresh_token"]
+    start = datetime.now(UTC)
+    response = await client.post(REFRESH, json={"refresh_token": first})
+    end = datetime.now(UTC)
+    assert response.status_code == 200
+    result = response.json()
+    assert set(result) == set(original)
+    assert result["user"] == original["user"]
+    assert result["token_type"] == "bearer"
+    assert result["expires_in"] == settings.access_token_ttl_minutes * 60
+    current = await client.get(
+        PROTECTED,
+        headers={"Authorization": f"Bearer {result['access_token']}"},
+    )
+    assert current.json() == result["user"]["id"]
+    second = result["refresh_token"]
+    old = await stored_token(app, first)
+    replacement = await stored_token(app, second)
+    assert old.replaced_by_id == replacement.id
+    assert start <= old.revoked_at <= end
+    assert replacement.revoked_at is None
+    assert replacement.expires_at == old.revoked_at + timedelta(
+        days=settings.refresh_token_ttl_days
+    )
+    third = await rotate(client, first)
+    assert len({first, second, third}) == 3
+    retried = await stored_token(app, third)
+    assert old.family_id == replacement.family_id == retried.family_id
+    assert (await stored_token(app, second)).revoked_at is not None
+    source = await stored_token(app, first)
+    assert source.revoked_at == old.revoked_at
+    assert source.replaced_by_id == retried.id
+    assert_invalid_refresh(
+        await client.post(REFRESH, json={"refresh_token": second})
+    )
+    await rotate(client, third)
+    for value in (first, second, third, result["access_token"]):
+        assert value not in caplog.text
+
+
+@pytest.mark.parametrize("used", [False, True])
+async def test_replay_revokes_only_its_family(
+    app: FastAPI,
+    client: AsyncClient,
+    account: dict[str, str],
+    refresh_token: str,
+    used: bool,
+) -> None:
+    other = await another_login(client, account)
+    current = await rotate(client, refresh_token)
+    if used:
+        current = await rotate(client, current)
+    else:
+        original = await stored_token(app, refresh_token)
+        async with app.state.session_factory.begin() as session:
+            row = await session.get(RefreshToken, original.id)
+            row.revoked_at = datetime.now(UTC) - timedelta(seconds=31)
+    assert_invalid_refresh(
+        await client.post(REFRESH, json={"refresh_token": refresh_token})
+    )
+    assert (await stored_token(app, current)).revoked_at is not None
+    assert_invalid_refresh(
+        await client.post(REFRESH, json={"refresh_token": current})
+    )
+    await rotate(client, other)
+
+
+async def test_expired_and_unknown_refresh(
+    app: FastAPI, client: AsyncClient, refresh_token: str
+) -> None:
+    original = await stored_token(app, refresh_token)
+    async with app.state.session_factory.begin() as session:
+        row = await session.get(RefreshToken, original.id)
+        row.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+    for token in (refresh_token, "", secrets.token_urlsafe()):
+        assert_invalid_refresh(
+            await client.post(REFRESH, json={"refresh_token": token})
+        )
+
+
+async def test_logout_is_idempotent(
+    client: AsyncClient, account: dict[str, str], refresh_token: str
+) -> None:
+    other = await another_login(client, account)
+    current = await rotate(client, refresh_token)
+    for token in (
+        refresh_token,
+        current,
+        current,
+        secrets.token_urlsafe(),
+        "",
+    ):
+        response = await client.post(LOGOUT, json={"refresh_token": token})
+        assert response.status_code == 204
+        assert response.content == b""
+        assert_invalid_refresh(
+            await client.post(REFRESH, json={"refresh_token": current})
+        )
+    await rotate(client, other)
+
+
+@pytest.mark.parametrize("path", [REFRESH, LOGOUT])
+async def test_refresh_body(client: AsyncClient, path: str) -> None:
+    for body in (
+        {},
+        {"refresh_token": 123},
+        {"refresh_token": "", "extra": True},
+    ):
+        response = await client.post(path, json=body)
+        assert response.status_code == 422
+        assert response.json()["error"]["code"] == "validation_error"
+
+
+async def test_concurrent_refresh_keeps_one_replacement(
+    app: FastAPI, client: AsyncClient, refresh_token: str
+) -> None:
+    tokens = await asyncio.gather(
+        rotate(client, refresh_token), rotate(client, refresh_token)
+    )
+    assert tokens[0] != tokens[1]
+    source = await stored_token(app, refresh_token)
+    rows = [await stored_token(app, token) for token in tokens]
+    active = [row for row in rows if row.revoked_at is None]
+    assert len(active) == 1
+    assert source.replaced_by_id == active[0].id
+    assert all(row.family_id == source.family_id for row in rows)
+
+
+async def test_concurrent_logout_and_refresh(
+    app: FastAPI, client: AsyncClient, refresh_token: str
+) -> None:
+    body = {"refresh_token": refresh_token}
+    refresh, logout = await asyncio.gather(
+        client.post(REFRESH, json=body), client.post(LOGOUT, json=body)
+    )
+    assert logout.status_code == 204
+    if refresh.status_code == 200:
+        new_token = refresh.json()["refresh_token"]
+        assert (await stored_token(app, new_token)).revoked_at is not None
+    else:
+        assert_invalid_refresh(refresh)
+    assert_invalid_refresh(await client.post(REFRESH, json=body))
+
+
+async def test_failed_rotation_rolls_back(
+    app: FastAPI,
+    client: AsyncClient,
+    refresh_token: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    original_add = AuthRepository.add_refresh_token
+
+    async def fail_after_insert(
+        self: AuthRepository, **kwargs: object
+    ) -> UUID:
+        await original_add(self, **kwargs)
+        raise RuntimeError("Ошибка после записи замены")
+
+    with monkeypatch.context() as context:
+        context.setattr(AuthRepository, "add_refresh_token", fail_after_insert)
+        response = await client.post(
+            REFRESH, json={"refresh_token": refresh_token}
+        )
+        assert response.status_code == 500
+        assert refresh_token not in response.text
+
+    original = await stored_token(app, refresh_token)
+    assert original.revoked_at is None
+    assert original.replaced_by_id is None
+    async with app.state.session_factory() as session:
+        family = await session.scalars(
+            select(RefreshToken.id).where(
+                RefreshToken.family_id == original.family_id
+            )
+        )
+        assert family.all() == [original.id]
+    await rotate(client, refresh_token)

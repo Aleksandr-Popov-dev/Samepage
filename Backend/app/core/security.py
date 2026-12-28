@@ -8,6 +8,8 @@ import jwt
 from argon2 import PasswordHasher, Type
 from argon2.exceptions import VerifyMismatchError
 
+from app.domain.errors import DomainError, ErrorCode
+
 _hasher = PasswordHasher(type=Type.ID)
 _dummy_hash = _hasher.hash(secrets.token_bytes(32))
 
@@ -39,6 +41,28 @@ def create_access_token(
         secret,
         algorithm="HS256",
     )
+
+
+def access_user_id(token: str, secret: str) -> UUID:
+    try:
+        claims = jwt.decode(
+            token,
+            secret,
+            algorithms=["HS256"],
+            options={"require": ["sub", "type", "iat", "exp"]},
+        )
+        if (
+            claims["type"] != "access"
+            or type(claims["iat"]) is not int
+            or type(claims["exp"]) is not int
+            or claims["exp"] <= claims["iat"]
+        ):
+            raise DomainError(ErrorCode.INVALID_TOKEN)
+        return UUID(claims["sub"])
+    except jwt.ExpiredSignatureError:
+        raise DomainError(ErrorCode.TOKEN_EXPIRED) from None
+    except (jwt.InvalidTokenError, ValueError, TypeError, OverflowError):
+        raise DomainError(ErrorCode.INVALID_TOKEN) from None
 
 
 def hash_refresh_token(token: str) -> str:

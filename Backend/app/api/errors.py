@@ -14,6 +14,7 @@ DOMAIN_ERRORS = {
     ErrorCode.NOT_AUTHENTICATED: (401, "Требуется вход"),
     ErrorCode.TOKEN_EXPIRED: (401, "Срок действия токена истёк"),
     ErrorCode.INVALID_TOKEN: (401, "Недействительный токен"),
+    ErrorCode.INVALID_REFRESH_TOKEN: (401, "Сессия истекла, войдите снова"),
     ErrorCode.EMAIL_TAKEN: (409, "Этот email уже зарегистрирован"),
     ErrorCode.USERNAME_TAKEN: (409, "Этот username уже занят"),
     ErrorCode.INVALID_CREDENTIALS: (401, "Неверный логин или пароль"),

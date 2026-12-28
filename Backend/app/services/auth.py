@@ -4,15 +4,18 @@ from uuid import uuid4
 
 from app.core.config import Settings
 from app.core.security import (
+    access_user_id,
     create_access_token,
     hash_password,
     hash_refresh_token,
     verify_password,
 )
 from app.domain.errors import DomainError, ErrorCode
-from app.models import User
+from app.models import RefreshToken, User
 from app.repositories.auth import AuthRepository
 from app.schemas.auth import AuthResponse, UserMe
+
+RETRY_WINDOW = timedelta(seconds=30)
 
 
 class AuthService:
@@ -33,7 +36,7 @@ class AuthService:
                 if await self.repository.by_email(email) is not None:
                     raise DomainError(ErrorCode.EMAIL_TAKEN)
                 raise DomainError(ErrorCode.USERNAME_TAKEN)
-            return self._start_session(user)
+            return await self._issue_pair(user, datetime.now(UTC))
 
     async def login(self, login: str, password: str) -> AuthResponse:
         async with self.repository.session.begin():
@@ -49,10 +52,77 @@ class AuthService:
             )
             if user is None or not valid:
                 raise DomainError(ErrorCode.INVALID_CREDENTIALS)
-            return self._start_session(user)
+            return await self._issue_pair(user, datetime.now(UTC))
 
-    def _start_session(self, user: User) -> AuthResponse:
-        now = datetime.now(UTC)
+    async def current_user(self, access_token: str) -> User:
+        user_id = access_user_id(
+            access_token, self.settings.jwt_secret.get_secret_value()
+        )
+        async with self.repository.session.begin():
+            user = await self.repository.by_id(user_id)
+            if user is None:
+                raise DomainError(ErrorCode.INVALID_TOKEN)
+            return user
+
+    async def refresh(self, refresh_token: str) -> AuthResponse:
+        async with self.repository.session.begin():
+            session = await self.repository.lock_session(
+                hash_refresh_token(refresh_token)
+            )
+            if session is None:
+                raise DomainError(ErrorCode.INVALID_REFRESH_TOKEN)
+            user, token = session
+            now = datetime.now(UTC)
+            target = await self._rotation_target(token, now)
+            if target is not None:
+                target.revoked_at = now
+                return await self._issue_pair(user, now, token)
+
+            await self.repository.revoke_family(token.family_id, now)
+
+        # Отзыв семейства должен зафиксироваться до ответа 401.
+        raise DomainError(ErrorCode.INVALID_REFRESH_TOKEN)
+
+    async def logout(self, refresh_token: str) -> None:
+        async with self.repository.session.begin():
+            session = await self.repository.lock_session(
+                hash_refresh_token(refresh_token)
+            )
+            if session is not None:
+                _, token = session
+                await self.repository.revoke_family(
+                    token.family_id, datetime.now(UTC)
+                )
+
+    async def _rotation_target(
+        self, token: RefreshToken, now: datetime
+    ) -> RefreshToken | None:
+        if token.revoked_at is None:
+            if token.expires_at <= now:
+                raise DomainError(ErrorCode.INVALID_REFRESH_TOKEN)
+            return token
+        if token.replaced_by_id is None:
+            raise DomainError(ErrorCode.INVALID_REFRESH_TOKEN)
+
+        # При повторе отзываем замену, сохраняя исходное время отзыва.
+        if now - token.revoked_at > RETRY_WINDOW or token.expires_at <= now:
+            return None
+        replacement = await self.repository.refresh_by_id(token.replaced_by_id)
+        if (
+            replacement is None
+            or replacement.family_id != token.family_id
+            or replacement.revoked_at is not None
+            or replacement.expires_at <= now
+        ):
+            return None
+        return replacement
+
+    async def _issue_pair(
+        self,
+        user: User,
+        now: datetime,
+        previous: RefreshToken | None = None,
+    ) -> AuthResponse:
         expires_in = self.settings.access_token_ttl_minutes * 60
         access = create_access_token(
             user.id,
@@ -62,12 +132,14 @@ class AuthService:
         )
         refresh = secrets.token_urlsafe(32)
         refresh_ttl = timedelta(days=self.settings.refresh_token_ttl_days)
-        self.repository.add_refresh_token(
+        token_id = await self.repository.add_refresh_token(
             user_id=user.id,
-            family_id=uuid4(),
+            family_id=previous.family_id if previous else uuid4(),
             token_hash=hash_refresh_token(refresh),
             expires_at=now + refresh_ttl,
         )
+        if previous is not None:
+            previous.replaced_by_id = token_id
         avatar_url = None
         if user.avatar_path:
             base = str(self.settings.media_base_url).rstrip("/")
