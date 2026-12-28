@@ -685,13 +685,16 @@ function friend(i) {
 function request(i, actions) {
     return `<div class="row request">${avatar(i)}<div class="grow">${identity(i)}</div><div class="row actions">${actions}</div></div>`;
 }
+function searchKey(query) {
+    return query.trim().toLowerCase().replace(/^@/,'');
+}
 function searchMatches(query) {
-    const key = query.trim().toLowerCase().replace(/^@/,'');
+    const key = searchKey(query);
     return people.flatMap(([name,handle],i) =>
         i !== 7 && (handle.startsWith(key) || name.toLowerCase().includes(key)) ? [i] : []);
 }
 function results(id) {
-    if (!demo.query.trim()) {
+    if (!searchKey(demo.query)) {
         if (id === 'friendsLoading') return wait();
         if (id === 'friendsError') return problem(offline,'refreshFriends');
         const list = demo.friends.length ? demo.friends.map(friend).join('')
@@ -888,8 +891,7 @@ function modal(id) {
             return sheet('Редактировать профиль',`<div class="editor">
                 <div class="stack center editPhoto">${avatar(demo.draft.avatar)}
                 ${btn('changeAvatar',icon('camera')+'Изменить фото')}</div>
-                ${field('fullName','Полное имя','user',demo.draft.name,'text','maxlength="100"')}
-                ${field('profileHandle','Username','at',demo.draft.handle,'text','maxlength="32"')}</div>`+
+                ${field('fullName','Полное имя','user',demo.draft.name,'text','maxlength="100"')}</div>`+
                 btn('save','Сохранить','primary wide'));
         case 'avatar':
             return sheet('Сменить аватар','<div class="row between">'+[7,1,3,5].map(i=>btn('photo:'+i,avatar(i),'portrait',`aria-label="Аватар ${i}"`)).join('')+'</div>');
@@ -1055,11 +1057,10 @@ function signIn() {
     }
 }
 function beginEdit() {
-    demo.draft = { name:demo.name, handle:demo.handle, avatar:demo.avatar };
+    demo.draft = { name:demo.name, avatar:demo.avatar };
 }
 function readDraft() {
     demo.draft.name = $('#fullName').value.trim();
-    demo.draft.handle = $('#profileHandle').value.trim().replace(/^@/,'');
 }
 function interact(cmd, arg) {
     const i = Number(arg);
@@ -1090,7 +1091,7 @@ function interact(cmd, arg) {
             go('notifications');
             break;
         case 'backToFriends':
-            go(demo.query.trim() ? 'search' : 'friends',demo.listScroll);
+            go(searchKey(demo.query) ? 'search' : 'friends',demo.listScroll);
             break;
         case 'add':
             if (demo.incoming && i === 4) {
@@ -1145,8 +1146,7 @@ function interact(cmd, arg) {
         case 'edit': beginEdit(); dialog = 'edit'; break;
         case 'save':
             readDraft();
-            demo.name = demo.draft.name || demo.name;
-            demo.handle = demo.draft.handle || demo.handle;
+            demo.name = demo.draft.name;
             demo.avatar = demo.draft.avatar;
             dialog = '';
             break;
@@ -1210,7 +1210,7 @@ document.addEventListener('click', event => {
 document.addEventListener('input', event => {
     if (event.target.id !== 'query') return;
     demo.query = event.target.value;
-    const id = demo.query.trim() ? (searchMatches(demo.query).length ? 'search' : 'noResult') : 'friends';
+    const id = searchKey(demo.query) ? (searchMatches(demo.query).length ? 'search' : 'noResult') : 'friends';
     demo.screens[1] = active = id;
     $('#results').innerHTML = results(id);
     expanded = new Set(paths.get(id));
