@@ -8,7 +8,14 @@ struct ContentView: View {
     }
 
     var body: some View {
-        if let user = viewModel.session?.user {
+        content.task { await viewModel.restoreSession() }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if viewModel.isChecking {
+            ProgressView("Проверка входа…")
+        } else if let user = viewModel.session?.user {
             VStack {
                 if user.fullName.isEmpty == false {
                     Text(user.fullName).font(.title)
@@ -22,6 +29,14 @@ struct ContentView: View {
 }
 
 #if DEBUG
+#Preview("Проверка входа") {
+    ContentView(viewModel: AuthPreview.checking.makeViewModel())
+}
+
+#Preview("Сессия истекла") {
+    ContentView(viewModel: AuthPreview.expired.makeViewModel())
+}
+
 #Preview("Вход") {
     ContentView(viewModel: AuthPreview.login.makeViewModel())
 }

@@ -1,6 +1,6 @@
 import Foundation
 
-struct UserMe: Equatable {
+nonisolated struct UserMe: Codable, Equatable, Sendable {
     let id: UUID
     let username: String
     let email: String

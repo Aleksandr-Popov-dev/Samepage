@@ -6,6 +6,8 @@ import Testing
 struct AuthRepositoryTests {
     private let base = "https://example.com/api/v1"
 
+    private let storage = SessionStorageStub()
+
     @Test
     func bothRequestsUseContractAndDecodeUserAndTokens() async throws {
         let id = UUID()
@@ -14,7 +16,8 @@ struct AuthRepositoryTests {
         let refresh = UUID().uuidString
         let email = "Reader@example.com"
         for registering in [true, false] {
-            let client = APIClient(baseURL: base) { request in
+            let sessions = SessionService(storage: storage, refresh: AuthRepository.refresh)
+            let client = APIClient(baseURL: base, sessions: sessions) { request in
                 let url = try #require(request.url)
                 let path = registering ? "register" : "login"
                 #expect(url.absoluteString == "\(base)/auth/\(path)")
@@ -36,13 +39,14 @@ struct AuthRepositoryTests {
                 ))
                 return (Data(json.utf8), response)
             }
-            let repository = AuthRepository(client: client)
+            let repository = AuthRepository(client: client, sessions: sessions)
             let session = if registering {
                 try await repository.register(email: email, username: "Reader", password: password)
             } else {
                 try await repository.login(login: email, password: password)
             }
             #expect(session.user == UserMe(id: id, username: "Reader", email: email, fullName: "", avatarURL: nil))
+            #expect(await storage.load() == session)
             #expect(session.expiresIn == 900)
             #expect(session.accessToken == access)
             #expect(session.refreshToken == refresh)
@@ -58,7 +62,8 @@ struct AuthRepositoryTests {
         ]
         for (status, code, message) in cases {
             let expected = APIError.server(status: status, code: code, message: message)
-            let client = APIClient(baseURL: base) { request in
+            let sessions = SessionService(storage: storage, refresh: AuthRepository.refresh)
+            let client = APIClient(baseURL: base, sessions: sessions) { request in
                 let url = try #require(request.url)
                 let response = try #require(HTTPURLResponse(
                     url: url, statusCode: status, httpVersion: nil, headerFields: nil
@@ -68,7 +73,7 @@ struct AuthRepositoryTests {
                 """
                 return (Data(json.utf8), response)
             }
-            let repository = AuthRepository(client: client)
+            let repository = AuthRepository(client: client, sessions: sessions)
             await #expect(throws: expected) {
                 try await repository.login(login: "reader", password: UUID().uuidString)
             }
@@ -78,8 +83,9 @@ struct AuthRepositoryTests {
     @Test
     func distinguishesOfflineFromTimeout() async {
         for code in [URLError.Code.notConnectedToInternet, .timedOut, .cannotConnectToHost] {
-            let client = APIClient(baseURL: base) { _ in throw URLError(code) }
-            let repository = AuthRepository(client: client)
+            let sessions = SessionService(storage: storage, refresh: AuthRepository.refresh)
+            let client = APIClient(baseURL: base, sessions: sessions) { _ in throw URLError(code) }
+            let repository = AuthRepository(client: client, sessions: sessions)
             let error: APIError = code == .notConnectedToInternet ? .offline : .unavailable
             await #expect(throws: error) {
                 try await repository.login(login: "reader", password: UUID().uuidString)

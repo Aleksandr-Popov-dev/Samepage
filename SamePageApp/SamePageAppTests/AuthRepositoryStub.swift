@@ -3,6 +3,14 @@ import Foundation
 
 @MainActor
 final class AuthRepositoryStub: AuthRepositoryProtocol {
+    var storedSession: AuthSession?
+    var onChange: ((AuthSession?) -> Void)?
+
+    func restoreSession(onChange: @escaping (AuthSession?) -> Void) async throws -> AuthSession? {
+        self.onChange = onChange
+        return storedSession
+    }
+
     var calls = 0
     var account = ""
     var username: String?

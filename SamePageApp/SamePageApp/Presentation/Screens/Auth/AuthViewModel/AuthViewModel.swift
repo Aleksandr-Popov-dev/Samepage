@@ -5,6 +5,8 @@ import Foundation
 final class AuthViewModel: ObservableObject {
     // MARK: - Published
 
+    @Published private(set) var isChecking = true
+    @Published private(set) var sessionExpired = false
     @Published private(set) var account = ""
     @Published private(set) var username = ""
     @Published private(set) var password = ""
@@ -15,17 +17,33 @@ final class AuthViewModel: ObservableObject {
 
     // MARK: - Dependencies
 
+    private let restore: RestoreSessionUseCase
+    private var didStart = false
     private let login: LoginUseCase
     private let register: RegisterUseCase
 
     // MARK: - Init
 
-    init(login: LoginUseCase, register: RegisterUseCase) {
+    init(restore: RestoreSessionUseCase, login: LoginUseCase, register: RegisterUseCase) {
+        self.restore = restore
         self.login = login
         self.register = register
     }
 
     // MARK: - Public Methods
+
+    func restoreSession() async {
+        guard didStart == false else { return }
+        didStart = true
+        defer { isChecking = false }
+        do {
+            session = try await restore.execute { [weak self] value in
+                self?.sessionChanged(value)
+            }
+        } catch {
+            errorMessage = message(for: error)
+        }
+    }
 
     func setAccount(_ value: String) {
         account = value
@@ -41,6 +59,7 @@ final class AuthViewModel: ObservableObject {
 
     func toggleMode() {
         guard isLoading == false else { return }
+        sessionExpired = false
         isRegistering.toggle()
         password = ""
         errorMessage = nil
@@ -48,6 +67,7 @@ final class AuthViewModel: ObservableObject {
 
     func submit() async {
         guard isLoading == false, session == nil else { return }
+        sessionExpired = false
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
@@ -65,6 +85,16 @@ final class AuthViewModel: ObservableObject {
     }
 
     // MARK: - Private Methods
+
+    private func sessionChanged(_ value: AuthSession?) {
+        session = value
+        sessionExpired = value == nil
+        if sessionExpired {
+            isRegistering = false
+            password = ""
+            errorMessage = nil
+        }
+    }
 
     private func message(for error: any Error) -> String {
         if let validation = error as? AuthError {
@@ -86,7 +116,13 @@ final class AuthViewModel: ObservableObject {
 
 #if DEBUG
 extension AuthViewModel {
-    func configurePreview(registering: Bool, loading: Bool, error: (any Error)?, result: AuthSession?) {
+    func configurePreview(
+        registering: Bool, loading: Bool, checking: Bool, expired: Bool,
+        error: (any Error)?, result: AuthSession?
+    ) {
+        didStart = true
+        isChecking = checking
+        sessionExpired = expired
         isRegistering = registering
         isLoading = loading
         errorMessage = error.map(message)

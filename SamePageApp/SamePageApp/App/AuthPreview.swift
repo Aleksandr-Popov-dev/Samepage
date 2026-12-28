@@ -2,7 +2,7 @@
 import Foundation
 
 enum AuthPreview: CaseIterable {
-    case login, registration, loginLoading, registrationLoading, loginError, registrationError, signedIn
+    case checking, expired, login, registration, loginLoading, registrationLoading, loginError, registrationError, signedIn
 
     func makeViewModel() -> AuthViewModel {
         let model = AppDependencies().makeAuthViewModel()
@@ -23,7 +23,10 @@ enum AuthPreview: CaseIterable {
                 result = AuthSession(user: user, accessToken: "", refreshToken: "", expiresIn: 0)
             }
         }
-        model.configurePreview(registering: registering, loading: loading, error: error, result: result)
+        model.configurePreview(
+            registering: registering, loading: loading, checking: self == .checking,
+            expired: self == .expired, error: error, result: result
+        )
         return model
     }
 }

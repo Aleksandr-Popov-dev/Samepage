@@ -6,10 +6,14 @@ import Testing
 struct APIClientTests {
     private let base = "https://example.com/api/v1"
 
+    private let sessions = SessionService(
+        storage: SessionStorageStub(SessionStorageStub.sample()), refresh: AuthRepository.refresh
+    )
+
     @Test
     func buildsEachRequestIndependently() async throws {
         var requests: [URLRequest] = []
-        let client = APIClient(baseURL: base) { request in
+        let client = APIClient(baseURL: base, sessions: sessions) { request in
             requests.append(request)
             let url = try #require(request.url)
             let empty = request.httpMethod == "DELETE"
@@ -53,7 +57,7 @@ struct APIClientTests {
     @Test
     func rejectsUnexpectedStatusAndUnreadableResponses() async {
         for status in [200, 201, 503] {
-            let client = APIClient(baseURL: base) { request in
+            let client = APIClient(baseURL: base, sessions: sessions) { request in
                 let url = try #require(request.url)
                 let response = try #require(HTTPURLResponse(
                     url: url, statusCode: status, httpVersion: nil, headerFields: nil

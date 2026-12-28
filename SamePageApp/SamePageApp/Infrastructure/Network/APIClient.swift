@@ -2,11 +2,17 @@ import Foundation
 
 final class APIClient {
     private let baseURL: URL?
+    private let sessions: SessionService
     private let transport: (URLRequest) async throws -> (Data, URLResponse)
 
     // MARK: - Init
 
-    init(baseURL: String, transport: @escaping (URLRequest) async throws -> (Data, URLResponse)) {
+    init(
+        baseURL: String,
+        sessions: SessionService,
+        transport: @escaping (URLRequest) async throws -> (Data, URLResponse)
+    ) {
+        self.sessions = sessions
         self.baseURL = URL(string: baseURL)
         self.transport = transport
     }
@@ -49,7 +55,28 @@ final class APIClient {
     }
 
     private func data(for input: APIRequest) async throws -> Data {
-        let request = try makeRequest(input)
+        var request = try makeRequest(input)
+        let isPublic = input.path.split(separator: "/").first == "auth"
+        let session = isPublic ? nil : try await sessions.authorize(using: self)
+        request.setValue(session.map { "Bearer " + $0.accessToken }, forHTTPHeaderField: "Authorization")
+        var (data, response) = try await perform(request)
+        if response.statusCode == 401, let session {
+            let renewed = try await sessions.authorize(using: self, rejected: session)
+            request.setValue("Bearer " + renewed.accessToken, forHTTPHeaderField: "Authorization")
+            (data, response) = try await perform(request)
+        }
+        guard response.statusCode == input.expectedStatus else {
+            if let error = try? JSONDecoder().decode(ErrorResponseDTO.self, from: data).error,
+               let code = error["code"], let message = error["message"], message.isEmpty == false {
+                throw APIError.server(status: response.statusCode, code: code, message: message)
+            }
+            if response.statusCode >= 500 { throw APIError.unavailable }
+            throw APIError.invalidResponse
+        }
+        return data
+    }
+
+    private func perform(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let data: Data
         let response: URLResponse
         do {
@@ -61,14 +88,6 @@ final class APIClient {
         }
 
         guard let http = response as? HTTPURLResponse else { throw APIError.invalidResponse }
-        guard http.statusCode == input.expectedStatus else {
-            if let error = try? JSONDecoder().decode(ErrorResponseDTO.self, from: data).error,
-               let code = error["code"], let message = error["message"], message.isEmpty == false {
-                throw APIError.server(status: http.statusCode, code: code, message: message)
-            }
-            if http.statusCode >= 500 { throw APIError.unavailable }
-            throw APIError.invalidResponse
-        }
-        return data
+        return (data, http)
     }
 }

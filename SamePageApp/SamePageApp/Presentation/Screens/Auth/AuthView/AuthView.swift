@@ -14,6 +14,10 @@ struct AuthView: View {
                     .font(.largeTitle.bold())
                     .accessibilityAddTraits(.isHeader)
 
+                if viewModel.sessionExpired {
+                    Text("Сессия истекла, войдите снова.")
+                        .foregroundStyle(.red)
+                }
                 fields
 
                 Button {
@@ -68,6 +72,10 @@ struct AuthView: View {
 }
 
 #if DEBUG
+#Preview("Сессия истекла") {
+    AuthView(viewModel: AuthPreview.expired.makeViewModel())
+}
+
 #Preview("Вход") {
     AuthView(viewModel: AuthPreview.login.makeViewModel())
 }

@@ -7,9 +7,30 @@ struct AuthViewModelTests {
 
     private func makeModel() -> AuthViewModel {
         AuthViewModel(
+            restore: RestoreSessionUseCase(repository: repository),
             login: LoginUseCase(repository: repository),
             register: RegisterUseCase(repository: repository)
         )
+    }
+
+    @Test
+    func restoreAndExpirationUpdateTheForm() async {
+        let model = makeModel()
+        let stored = SessionStorageStub.sample(expired: true)
+        repository.storedSession = stored
+        #expect(model.isChecking)
+        await model.restoreSession()
+        #expect(model.isChecking == false)
+        #expect(model.session == stored)
+        #expect(repository.calls == 0)
+        repository.onChange?(nil)
+        #expect(model.session == nil)
+        #expect(model.sessionExpired)
+        #expect(model.isRegistering == false)
+        await model.restoreSession()
+        #expect(model.session == nil)
+        model.toggleMode()
+        #expect(model.sessionExpired == false)
     }
 
     @Test

@@ -1,18 +1,22 @@
 import Foundation
 
 struct AppDependencies {
+    private let sessions: SessionService
     private let client: APIClient
 
     init() {
+        let storage = KeychainSessionStorage(service: "SamePage.AuthSession")
+        sessions = SessionService(storage: storage, refresh: AuthRepository.refresh)
         let session = URLSession(configuration: .ephemeral)
-        client = APIClient(baseURL: "http://127.0.0.1:8000/api/v1") { request in
+        client = APIClient(baseURL: "http://127.0.0.1:8000/api/v1", sessions: sessions) { request in
             try await session.data(for: request)
         }
     }
 
     func makeAuthViewModel() -> AuthViewModel {
-        let repository = AuthRepository(client: client)
+        let repository = AuthRepository(client: client, sessions: sessions)
         return AuthViewModel(
+            restore: RestoreSessionUseCase(repository: repository),
             login: LoginUseCase(repository: repository),
             register: RegisterUseCase(repository: repository)
         )
