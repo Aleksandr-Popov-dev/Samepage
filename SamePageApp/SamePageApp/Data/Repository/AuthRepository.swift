@@ -24,7 +24,7 @@ struct AuthRepository: AuthRepositoryProtocol {
         let request = APIRequest(
             method: .post, path: "auth/register",
             body: ["email": email, "username": username, "password": password],
-            expectedStatus: 201
+            expectedStatuses: [201]
         )
         return try await authenticate(request)
     }

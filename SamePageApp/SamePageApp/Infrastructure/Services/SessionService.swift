@@ -19,6 +19,10 @@ final class SessionService {
 
     // MARK: - Session
 
+    func currentUserID() async throws -> UUID? {
+        try await load()?.user.id
+    }
+
     func restore(onChange: @escaping (AuthSession?) -> Void) async throws -> AuthSession? {
         self.onChange = onChange
         return try await load()

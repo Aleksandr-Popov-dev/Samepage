@@ -12,7 +12,9 @@ struct CurrentBookStorageTests {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let configuration = ModelConfiguration(url: root.appending(path: "metadata.store"))
-        let model = AppDependencies(bookDirectory: directory, bookConfiguration: configuration).makeBookViewModel()
+        let model = AppDependencies(
+            sessionStorage: SessionStorageStub(), bookDirectory: directory, bookConfiguration: configuration
+        ).makeBookViewModel()
         let url = try EpubFixture().write()
         defer { try? FileManager.default.removeItem(at: url) }
         await model.paginate(for: CGSize(width: 402, height: 780))
@@ -84,7 +86,7 @@ struct CurrentBookStorageTests {
         let repository = CurrentBookRepository(storage: CurrentBookStorage(directory: file, configuration: config))
         let book = try await EpubParserService().parse(file)
         await #expect(throws: (any Error).self) {
-            try await repository.replace(book, position: ReadingPosition(currentPage: 0, totalPages: 4), status: .reading)
+            _ = try await repository.replace(book, position: ReadingPosition(currentPage: 0, totalPages: 4), status: .reading)
         }
         let container = try ModelContainer(for: CurrentBookRecord.self, configurations: config)
         #expect(try ModelContext(container).fetchCount(FetchDescriptor<CurrentBookRecord>()) == 0)

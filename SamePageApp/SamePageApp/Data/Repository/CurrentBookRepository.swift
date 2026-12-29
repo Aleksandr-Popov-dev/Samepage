@@ -9,7 +9,7 @@ struct CurrentBookRepository: CurrentBookRepositoryProtocol {
         try storage.resize(bookID: bookID, position: position)
     }
 
-    func replace(_ book: Book, position: ReadingPosition, status: BookStatus) async throws {
+    func replace(_ book: Book, position: ReadingPosition, status: BookStatus) async throws -> Date {
         try await storage.replace(book, position: position, status: status)
     }
 

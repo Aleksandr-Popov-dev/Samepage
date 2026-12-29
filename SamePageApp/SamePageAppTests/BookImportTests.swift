@@ -45,7 +45,8 @@ final class BookImportTests: BookRepositoryProtocol {
             paginateBook: PaginateBookUseCase(service: PaginationService()),
             restoreBook: RestoreCurrentBookUseCase(repository: storage),
             saveBook: SaveCurrentBookUseCase(repository: storage),
-            savePosition: SaveReadingPositionUseCase(repository: storage)
+            savePosition: SaveReadingPositionUseCase(repository: storage),
+            uploadBook: BookTestStorage.guestUpload(storage)
         )
         let file = URL.temporaryDirectory.appending(path: "file.epub")
         onImport = { [weak model] in

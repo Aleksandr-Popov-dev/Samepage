@@ -36,7 +36,15 @@ final class APIClient {
 
     // MARK: - Private Methods
 
-    private func makeRequest(_ input: APIRequest) throws -> URLRequest {
+    @concurrent
+    private static func encode(_ body: any Encodable & Sendable) async throws -> Data {
+        try Task.checkCancellation()
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        return try encoder.encode(body)
+    }
+
+    private func makeRequest(_ input: APIRequest) async throws -> URLRequest {
         guard let baseURL else { throw APIError.unavailable }
         var url = baseURL.appending(path: input.path)
         if input.query.isEmpty == false {
@@ -46,26 +54,27 @@ final class APIClient {
         request.httpMethod = input.method.rawValue
         request.allHTTPHeaderFields = input.headers
         if let body = input.body {
-            let encoder = JSONEncoder()
-            encoder.keyEncodingStrategy = .convertToSnakeCase
-            request.httpBody = try encoder.encode(body)
+            request.httpBody = try await Self.encode(body)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
         return request
     }
 
     private func data(for input: APIRequest) async throws -> Data {
-        var request = try makeRequest(input)
+        var request = try await makeRequest(input)
         let isPublic = input.path.split(separator: "/").first == "auth"
         let session = isPublic ? nil : try await sessions.authorize(using: self)
+        try Task.checkCancellation()
+        if let userID = input.userID, userID != session?.user.id { throw CancellationError() }
         request.setValue(session.map { "Bearer " + $0.accessToken }, forHTTPHeaderField: "Authorization")
         var (data, response) = try await perform(request)
         if response.statusCode == 401, let session {
             let renewed = try await sessions.authorize(using: self, rejected: session)
+            try Task.checkCancellation()
             request.setValue("Bearer " + renewed.accessToken, forHTTPHeaderField: "Authorization")
             (data, response) = try await perform(request)
         }
-        guard response.statusCode == input.expectedStatus else {
+        guard input.expectedStatuses.contains(response.statusCode) else {
             if let error = try? JSONDecoder().decode(ErrorResponseDTO.self, from: data).error,
                let code = error["code"], let message = error["message"], message.isEmpty == false {
                 throw APIError.server(status: response.statusCode, code: code, message: message)

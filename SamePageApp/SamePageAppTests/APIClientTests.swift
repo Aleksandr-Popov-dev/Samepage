@@ -31,7 +31,7 @@ struct APIClientTests {
             let update = APIRequest(method: method, path: "items/1", body: ["count": 3])
             _ = try await client.send(update, as: [Int].self)
         }
-        try await client.send(APIRequest(method: .delete, path: "items/1", expectedStatus: 204))
+        try await client.send(APIRequest(method: .delete, path: "items/1", expectedStatuses: [204]))
 
         #expect(requests.compactMap(\.httpMethod) == ["GET", "POST", "PUT", "PATCH", "DELETE"])
         let first = try #require(requests.first)

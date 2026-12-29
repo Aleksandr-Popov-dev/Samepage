@@ -28,7 +28,7 @@ final class CurrentBookStorage {
         return StoredBook(book: book, position: position, status: status)
     }
 
-    func replace(_ book: Book, position: ReadingPosition, status: BookStatus) async throws {
+    func replace(_ book: Book, position: ReadingPosition, status: BookStatus) async throws -> Date {
         let file = BookContentFile(formatVersion: book.formatVersion, bookID: book.id, chapters: book.chapters)
         let staged = try await file.stage(in: directory)
         let files = FileManager.default
@@ -51,7 +51,8 @@ final class CurrentBookStorage {
             try files.moveItem(at: staged, to: content)
         }
         for record in records { context.delete(record) }
-        context.insert(CurrentBookRecord(book: book, position: position, status: status))
+        let imported = CurrentBookRecord(book: book, position: position, status: status)
+        context.insert(imported)
         do {
             try context.save()
         } catch {
@@ -64,6 +65,15 @@ final class CurrentBookStorage {
             throw error
         }
         if replacing { try? files.removeItem(at: backup) }
+        return imported.updatedAt
+    }
+
+    func savePair(bookID: UUID, userID: UUID, serverBookID: UUID) throws {
+        let context = try modelContext()
+        let book = try record(bookID: bookID, in: context)
+        book.libraryUserID = userID
+        book.serverBookID = serverBookID
+        try save(context)
     }
 
     func update(bookID: UUID, position: ReadingPosition, status: BookStatus) throws {
@@ -76,8 +86,7 @@ final class CurrentBookStorage {
 
     private func updatePosition(bookID: UUID, position: ReadingPosition, turnedPageStatus: BookStatus?) throws {
         let context = try modelContext()
-        let query = FetchDescriptor<CurrentBookRecord>(predicate: #Predicate { $0.id == bookID })
-        guard let record = try context.fetch(query).first else { throw CocoaError(.fileNoSuchFile) }
+        let record = try record(bookID: bookID, in: context)
         record.currentPage = position.currentPage
         record.totalPages = position.totalPages
         if let turnedPageStatus {
@@ -85,6 +94,16 @@ final class CurrentBookStorage {
             record.updatedAt = .now
             record.isUntouchedImport = false
         }
+        try save(context)
+    }
+
+    private func record(bookID: UUID, in context: ModelContext) throws -> CurrentBookRecord {
+        let query = FetchDescriptor<CurrentBookRecord>(predicate: #Predicate { $0.id == bookID })
+        guard let record = try context.fetch(query).first else { throw CocoaError(.fileNoSuchFile) }
+        return record
+    }
+
+    private func save(_ context: ModelContext) throws {
         do {
             try context.save()
         } catch {

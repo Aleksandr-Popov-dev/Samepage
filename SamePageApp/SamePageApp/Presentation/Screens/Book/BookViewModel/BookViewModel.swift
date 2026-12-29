@@ -31,11 +31,13 @@ final class BookViewModel: ObservableObject {
     private let restoreBook: RestoreCurrentBookUseCase
     private let saveBook: SaveCurrentBookUseCase
     private let savePosition: SaveReadingPositionUseCase
+    private let uploadBook: UploadCurrentBookUseCase
+    private(set) var uploadTask: Task<Void, Never>?
     private var checkedLocalBook = false
     private var restoreTask: Task<StoredBook?, Error>?
     private var savedPosition: ReadingPosition?
     private var pageStyle: PageStyle?
-    private var paginationTask: Task<BookPagination?, Error>?
+    private var paginationTask: Task<(BookPagination?, Date?), Error>?
 
     // MARK: - Init
 
@@ -44,8 +46,10 @@ final class BookViewModel: ObservableObject {
         paginateBook: PaginateBookUseCase,
         restoreBook: RestoreCurrentBookUseCase,
         saveBook: SaveCurrentBookUseCase,
-        savePosition: SaveReadingPositionUseCase
+        savePosition: SaveReadingPositionUseCase,
+        uploadBook: UploadCurrentBookUseCase
     ) {
+        self.uploadBook = uploadBook
         self.restoreBook = restoreBook
         self.saveBook = saveBook
         self.savePosition = savePosition
@@ -114,6 +118,8 @@ final class BookViewModel: ObservableObject {
                 local = try await restoreBook.execute()
                 try Task.checkCancellation()
             }
+            uploadTask?.cancel()
+            uploadTask = nil
             restoreTask?.cancel()
             restoreTask = nil
             checkedLocalBook = true
@@ -178,13 +184,16 @@ final class BookViewModel: ObservableObject {
         isPaginating = true
         let previous = position ?? pagination?.position ?? savedPosition
         let isNewBook = status == nil
-        let task = Task { [paginateBook, saveBook] in
+        let task = Task<(BookPagination?, Date?), Error> { [paginateBook, saveBook] in
             let layout = try await paginateBook.execute(book, style: style, previous: previous)
             if isNewBook, let layout {
                 try Task.checkCancellation()
-                try await saveBook.execute(book, layout: layout, status: layout.isLastPage ? .finished : .reading)
+                let importedAt = try await saveBook.execute(
+                    book, layout: layout, status: layout.isLastPage ? .finished : .reading
+                )
+                return (layout, importedAt)
             }
-            return layout
+            return (layout, nil)
         }
         paginationTask = task
         let result = await withTaskCancellationHandler {
@@ -197,7 +206,7 @@ final class BookViewModel: ObservableObject {
         isPaginating = false
         guard Task.isCancelled == false else { return }
         switch result {
-        case .success(let layout):
+        case .success(let (layout, importedAt)):
             if !isNewBook, let layout, layout.position != previous {
                 do {
                     try savePosition.resize(layout)
@@ -207,8 +216,20 @@ final class BookViewModel: ObservableObject {
             }
             pagination = layout
             savedPosition = nil
-            if status == nil, let layout {
-                status = layout.isLastPage ? .finished : .reading
+            if let importedAt, let layout {
+                let initialStatus: BookStatus = layout.isLastPage ? .finished : .reading
+                status = initialStatus
+                uploadTask = Task { [uploadBook, position = layout.position] in
+                    do {
+                        try await uploadBook.execute(
+                            book, position: position, status: initialStatus, updatedAt: importedAt
+                        )
+                    } catch is CancellationError {
+                        return
+                    } catch {
+                        Logger().error("Не удалось добавить книгу в библиотеку")
+                    }
+                }
             }
         case .failure(is CancellationError): break
         case .failure:

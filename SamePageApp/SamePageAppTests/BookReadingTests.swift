@@ -16,7 +16,8 @@ struct BookReadingTests {
             paginateBook: PaginateBookUseCase(service: service),
             restoreBook: RestoreCurrentBookUseCase(repository: storage),
             saveBook: SaveCurrentBookUseCase(repository: storage),
-            savePosition: SaveReadingPositionUseCase(repository: storage)
+            savePosition: SaveReadingPositionUseCase(repository: storage),
+            uploadBook: BookTestStorage.guestUpload(storage)
         )
     }
 

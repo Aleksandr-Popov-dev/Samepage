@@ -7,13 +7,13 @@ struct AppDependencies {
 
     private let currentBook: CurrentBookRepository
 
-    init(bookDirectory: URL = URL.applicationSupportDirectory.appending(path: "CurrentBook"),
+    init(sessionStorage: any SessionStorageProtocol = KeychainSessionStorage(service: "SamePage.AuthSession"),
+         bookDirectory: URL = URL.applicationSupportDirectory.appending(path: "CurrentBook"),
          bookConfiguration: ModelConfiguration = ModelConfiguration()) {
         currentBook = CurrentBookRepository(storage: CurrentBookStorage(
             directory: bookDirectory, configuration: bookConfiguration
         ))
-        let storage = KeychainSessionStorage(service: "SamePage.AuthSession")
-        sessions = SessionService(storage: storage, refresh: AuthRepository.refresh)
+        sessions = SessionService(storage: sessionStorage, refresh: AuthRepository.refresh)
         let session = URLSession(configuration: .ephemeral)
         client = APIClient(baseURL: "http://127.0.0.1:8000/api/v1", sessions: sessions) { request in
             try await session.data(for: request)
@@ -27,7 +27,10 @@ struct AppDependencies {
             paginateBook: PaginateBookUseCase(service: PaginationService()),
             restoreBook: RestoreCurrentBookUseCase(repository: currentBook),
             saveBook: SaveCurrentBookUseCase(repository: currentBook),
-            savePosition: SaveReadingPositionUseCase(repository: currentBook)
+            savePosition: SaveReadingPositionUseCase(repository: currentBook),
+            uploadBook: UploadCurrentBookUseCase(repository: LibraryRepository(
+                client: client, sessions: sessions, storage: currentBook.storage
+            ))
         )
     }
 
