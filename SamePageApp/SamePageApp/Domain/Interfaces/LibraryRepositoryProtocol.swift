@@ -1,6 +1,7 @@
 import Foundation
 
 protocol LibraryRepositoryProtocol {
+    var sessionID: UUID { get }
     func currentUserID() async throws -> UUID?
     func localSource() throws -> BookSource?
     func updateProgress(
@@ -9,6 +10,8 @@ protocol LibraryRepositoryProtocol {
     func upload(
         _ book: Book, requestID: UUID, userID: UUID, status: BookStatus,
         progress: Double, updatedAt: Date
-    ) async throws -> UUID?
-    func savePair(bookID: UUID, userID: UUID, serverBookID: UUID) throws
+    ) async throws -> BookUploadResult
+    func savePair(
+        bookID: UUID, userID: UUID, serverBookID: UUID, applied: ReadingProgress?
+    ) throws
 }

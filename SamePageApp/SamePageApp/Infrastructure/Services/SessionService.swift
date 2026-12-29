@@ -5,6 +5,7 @@ final class SessionService {
     private let storage: any SessionStorageProtocol
     private let refresh: (APIClient, String) async throws -> AuthSession
     private var current: AuthSession?
+    private(set) var sessionID = UUID()
     private var loaded = false
     private var pending: Task<AuthSession, Error>?
     private var onChange: ((AuthSession?) -> Void)?
@@ -35,6 +36,7 @@ final class SessionService {
         pending = nil
         try await storage.save(session)
         loaded = true
+        sessionID = UUID()
         current = session
         onChange?(session)
     }
@@ -76,6 +78,7 @@ final class SessionService {
             updated = try await refresh(client, session.refreshToken)
         } catch APIError.server(401, "invalid_refresh_token", let message) {
             try Task.checkCancellation()
+            sessionID = UUID()
             current = nil
             onChange?(nil)
             try await storage.delete()

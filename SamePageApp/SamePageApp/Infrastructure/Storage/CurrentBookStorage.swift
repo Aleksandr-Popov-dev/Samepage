@@ -95,11 +95,20 @@ final class CurrentBookStorage {
         return imported.updatedAt
     }
 
-    func savePair(bookID: UUID, userID: UUID, serverBookID: UUID) throws {
+    func savePair(
+        bookID: UUID, userID: UUID, serverBookID: UUID, applied: ReadingProgress? = nil
+    ) throws {
         let context = try modelContext()
         let book = try record(bookID: bookID, in: context)
         book.libraryUserID = userID
         book.serverBookID = serverBookID
+        if let applied {
+            let position = ReadingPosition(progress: applied.progress, totalPages: book.totalPages)
+            book.currentPage = position.currentPage
+            book.statusRaw = applied.status.rawValue
+            book.updatedAt = applied.updatedAt
+            book.isUntouchedImport = false
+        }
         try save(context)
     }
 

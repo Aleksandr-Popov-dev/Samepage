@@ -80,6 +80,7 @@ struct BookDownloadTests {
             throw APIError.offline
         }
         await offline.paginate(for: size)
+        await offline.uploadTask?.value
         #expect(offline.book?.id == serverID)
         #expect(offline.pagination?.position.currentPage == 5)
     }
@@ -159,6 +160,7 @@ struct BookDownloadTests {
         }
         gate.continuation.finish()
         await launch.value
+        await reader.uploadTask?.value
         #expect(reader.book?.id != serverID)
         #expect((reader.book == nil) == changeAccount)
         #expect(try storage.localSource()?.id == reader.book?.id)

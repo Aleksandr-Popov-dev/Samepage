@@ -248,8 +248,13 @@ final class BookViewModel: ObservableObject {
         isPaginating = false
         guard Task.isCancelled == false else { return }
         switch result {
-        case .success(let (layout, importedAt)):
-            if !isNewBook, let layout, layout.position != previous {
+        case .success(let (resultLayout, importedAt)):
+            var layout = resultLayout
+            // Ответ о дубликате мог изменить позицию во время разбиения после поворота.
+            if let current = pagination?.position, current != previous, position == nil, let resultLayout {
+                layout = BookPagination(bookID: book.id, pages: resultLayout.pages, progress: current.progress)
+            }
+            if !isNewBook, let layout, layout.position != (pagination?.position ?? previous) {
                 do {
                     try savePosition.resize(layout)
                 } catch {
@@ -299,7 +304,11 @@ final class BookViewModel: ObservableObject {
         }
         uploadTask = Task { [weak self, uploadBook, position = layout.position] in
             do {
-                try await uploadBook.execute(book, position: position, status: status, updatedAt: importedAt)
+                try await uploadBook.execute(
+                    book, position: position, status: status, updatedAt: importedAt
+                ) { applied in
+                    self?.resolveDuplicate(applied)
+                }
             } catch is CancellationError {
                 // Смена пользователя или книги отменяет только текущую отправку.
             } catch {
@@ -312,6 +321,15 @@ final class BookViewModel: ObservableObject {
                 self.requestSync()
             }
         }
+    }
+
+    private func resolveDuplicate(_ applied: ReadingProgress?) {
+        delayTask?.cancel()
+        delayTask = nil
+        syncPending = false
+        guard let applied, let layout = pagination else { return }
+        status = applied.status
+        pagination = BookPagination(bookID: layout.bookID, pages: layout.pages, progress: applied.progress)
     }
 
     private func cancelDownload() {

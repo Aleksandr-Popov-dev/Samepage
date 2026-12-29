@@ -5,6 +5,8 @@ struct LibraryRepository: LibraryRepositoryProtocol {
     let sessions: SessionService
     let storage: CurrentBookStorage
 
+    var sessionID: UUID { sessions.sessionID }
+
     func currentUserID() async throws -> UUID? {
         try await sessions.currentUserID()
     }
@@ -12,7 +14,7 @@ struct LibraryRepository: LibraryRepositoryProtocol {
     func upload(
         _ book: Book, requestID: UUID, userID: UUID, status: BookStatus,
         progress: Double, updatedAt: Date
-    ) async throws -> UUID? {
+    ) async throws -> BookUploadResult {
         let body = BookUploadDTO(
             id: requestID, title: book.title, author: book.author, language: book.language,
             formatVersion: book.formatVersion, chapters: book.chapters, status: status.rawValue,
@@ -23,7 +25,14 @@ struct LibraryRepository: LibraryRepositoryProtocol {
             expectedStatuses: [200, 201], userID: userID
         )
         let response = try await client.send(request, as: BookUploadResponseDTO.self)
-        return response.duplicate ? nil : response.bookId
+        guard (0...1).contains(response.progress),
+              let date = try? Date(response.updatedAt, strategy: .iso8601) else {
+            throw APIError.invalidResponse
+        }
+        return BookUploadResult(
+            bookID: response.bookId, duplicate: response.duplicate, status: response.status,
+            progress: response.progress, updatedAt: date
+        )
     }
 
     func updateProgress(
@@ -39,8 +48,10 @@ struct LibraryRepository: LibraryRepositoryProtocol {
         try await client.send(request)
     }
 
-    func savePair(bookID: UUID, userID: UUID, serverBookID: UUID) throws {
-        try storage.savePair(bookID: bookID, userID: userID, serverBookID: serverBookID)
+    func savePair(
+        bookID: UUID, userID: UUID, serverBookID: UUID, applied: ReadingProgress?
+    ) throws {
+        try storage.savePair(bookID: bookID, userID: userID, serverBookID: serverBookID, applied: applied)
     }
 }
 
