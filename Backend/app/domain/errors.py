@@ -2,6 +2,8 @@ from enum import StrEnum
 
 
 class ErrorCode(StrEnum):
+    NO_CURRENT_BOOK = "no_current_book"
+    BOOK_NOT_FOUND = "book_not_found"
     BOOK_ID_CONFLICT = "book_id_conflict"
     NOT_AUTHENTICATED = "not_authenticated"
     TOKEN_EXPIRED = "token_expired"

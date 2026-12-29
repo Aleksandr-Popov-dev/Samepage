@@ -69,3 +69,21 @@ async def test_duplicate_by_server_metadata(
     repo.find_entry.assert_awaited_with(user_id, body.id, "другая\x1f")
     assert result.duplicate and result.book_id == original.id and result.progress == 0.3
     repo.save.assert_not_awaited()
+
+
+async def test_current_requires_reading_entry(repo: MagicMock) -> None:
+    uid = uuid4()
+    repo.latest_by_status.return_value = None
+    with pytest.raises(DomainError) as error:
+        await LibraryService(repo).current_book(uid)
+    assert error.value.code == ErrorCode.NO_CURRENT_BOOK
+    repo.latest_by_status.assert_awaited_once_with(uid, "reading")
+
+
+async def test_missing_or_inaccessible_content(repo: MagicMock) -> None:
+    uid, book_id = uuid4(), uuid4()
+    repo.accessible_content.return_value = None
+    with pytest.raises(DomainError) as error:
+        await LibraryService(repo).book_content(uid, book_id)
+    assert error.value.code == ErrorCode.BOOK_NOT_FOUND
+    repo.accessible_content.assert_awaited_once_with(uid, book_id)

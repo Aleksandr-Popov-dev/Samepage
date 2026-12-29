@@ -5,12 +5,33 @@ from app.domain.dedup import make_dedup_key
 from app.domain.errors import DomainError, ErrorCode
 from app.models import Book, BookContent, UserBook
 from app.repositories.library import LibraryRepository
-from app.schemas.library import LibraryUpload, UploadResult
+from app.schemas.library import (
+    BookContentResponse,
+    LibraryItem,
+    LibraryUpload,
+    UploadResult,
+)
 
 
 class LibraryService:
     def __init__(self, repository: LibraryRepository) -> None:
         self.repository = repository
+
+    async def current_book(self, user_id: UUID) -> LibraryItem:
+        async with self.repository.session.begin():
+            current = await self.repository.latest_by_status(
+                user_id, BookStatus.READING
+            )
+            if current is None:
+                raise DomainError(ErrorCode.NO_CURRENT_BOOK)
+            return self._item(*current)
+
+    async def book_content(self, user_id: UUID, book_id: UUID) -> BookContentResponse:
+        async with self.repository.session.begin():
+            content = await self.repository.accessible_content(user_id, book_id)
+            if content is None:
+                raise DomainError(ErrorCode.BOOK_NOT_FOUND)
+            return BookContentResponse.model_validate(content, from_attributes=True)
 
     async def upload(self, user_id: UUID, body: LibraryUpload) -> UploadResult:
         key = make_dedup_key(body.title, body.author)
@@ -58,9 +79,13 @@ class LibraryService:
             await self.repository.save(entry, content)
             return self._result(book, entry, duplicate=False)
 
+    @classmethod
+    def _result(cls, book: Book, entry: UserBook, duplicate: bool) -> UploadResult:
+        return UploadResult(**cls._item(book, entry).model_dump(), duplicate=duplicate)
+
     @staticmethod
-    def _result(book: Book, entry: UserBook, duplicate: bool) -> UploadResult:
-        return UploadResult(
+    def _item(book: Book, entry: UserBook) -> LibraryItem:
+        return LibraryItem(
             book_id=book.id,
             title=book.title,
             author=book.author,
@@ -68,5 +93,4 @@ class LibraryService:
             status=entry.status,
             progress=entry.progress,
             updated_at=entry.updated_at,
-            duplicate=duplicate,
         )

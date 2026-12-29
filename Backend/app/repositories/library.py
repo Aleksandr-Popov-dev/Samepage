@@ -32,6 +32,41 @@ class LibraryRepository:
         row = (await self.session.execute(query)).first()
         return (row.Book, row.UserBook) if row else None
 
+    async def latest_by_status(
+        self, user_id: UUID, status: str
+    ) -> tuple[Book, UserBook] | None:
+        query = (
+            select(Book, UserBook)
+            .join(UserBook, UserBook.book_id == Book.id)
+            .where(UserBook.user_id == user_id, UserBook.status == status)
+            .order_by(UserBook.updated_at.desc(), UserBook.id.desc())
+            .limit(1)
+        )
+        row = (await self.session.execute(query)).one_or_none()
+        return (row.Book, row.UserBook) if row else None
+
+    async def accessible_content(
+        self, user_id: UUID, book_id: UUID
+    ) -> BookContent | None:
+        in_library = (
+            select(UserBook.id)
+            .where(UserBook.user_id == user_id, UserBook.book_id == book_id)
+            .exists()
+        )
+        recommended = (
+            select(Recommendation.id)
+            .where(
+                Recommendation.receiver_id == user_id,
+                Recommendation.book_id == book_id,
+                Recommendation.status != "rejected",
+            )
+            .exists()
+        )
+        query = select(BookContent).where(
+            BookContent.book_id == book_id, or_(in_library, recommended)
+        )
+        return await self.session.scalar(query)
+
     async def insert_book(
         self,
         book_id: UUID,

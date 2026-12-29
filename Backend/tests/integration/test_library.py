@@ -284,3 +284,159 @@ async def test_parallel_uuid_across_users(
     loser = users[1 - winner]
     separate = await client.post(URL, json=payload(), headers=headers(app, loser))
     assert separate.status_code == 201 and separate.json()["book_id"] != body["id"]
+
+
+async def test_current_only_own_latest_reading(
+    app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient
+) -> None:
+    current = f"{URL}/current"
+    for status in ("postponed", "finished"):
+        response = await client.post(
+            URL,
+            json={
+                **payload(),
+                "title": status,
+                "status": status,
+                "updated_at": "2026-03-01T00:00:00Z",
+            },
+        )
+        assert response.status_code == 201
+    other = await client.post(
+        URL,
+        headers=headers(app, users[1]),
+        json={**payload(), "updated_at": "2026-04-01T00:00:00Z"},
+    )
+    assert other.status_code == 201
+    empty = await client.get(current)
+    assert empty.status_code == 404
+    assert empty.json() == {
+        "error": {
+            "code": "no_current_book",
+            "message": "Нет книги, которую вы сейчас читаете",
+        }
+    }
+
+    latest = await client.post(
+        URL,
+        json={**payload(), "progress": 0.37, "updated_at": "2026-02-01T03:00:00+03:00"},
+    )
+    assert latest.status_code == 201
+    older = await client.post(
+        URL, json={**payload(), "title": "Старая", "updated_at": "2026-01-01T00:00:00Z"}
+    )
+    assert older.status_code == 201
+    result = await client.get(current)
+    assert result.status_code == 200
+    expected = latest.json()
+    del expected["duplicate"]
+    assert result.json() == expected
+    assert result.json()["updated_at"] == "2026-02-01T00:00:00Z"
+
+
+async def test_current_tie_uses_library_id(
+    app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient
+) -> None:
+    for title in ("А", "Б"):
+        response = await client.post(
+            URL,
+            json={**payload(), "title": title, "updated_at": "2026-01-01T00:00:00Z"},
+        )
+        assert response.status_code == 201
+    async with app.state.session_factory() as session:
+        entries = (
+            await session.scalars(select(UserBook).where(UserBook.user_id == users[0]))
+        ).all()
+        expected = max(entries, key=lambda entry: entry.id).book_id
+    result = await client.get(f"{URL}/current")
+    assert result.json()["book_id"] == str(expected)
+
+
+@pytest.mark.parametrize("status", ["reading", "finished", "postponed"])
+async def test_content_for_personal_entry(
+    client: AsyncClient, status: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    chapters = [
+        {"id": 8, "title": "Первая", "text": "Текст первой главы"},
+        {"id": 3, "title": "Следующая", "text": "Строка\nВторая строка"},
+    ]
+    body = {**payload(), "status": status, "format_version": 2, "chapters": chapters}
+    assert (await client.post(URL, json=body)).status_code == 201
+    result = await client.get(f"/api/v1/books/{body['id']}/content")
+    assert result.status_code == 200
+    assert result.json() == {
+        "book_id": body["id"],
+        "format_version": 2,
+        "chapters": chapters,
+    }
+    assert "Текст первой главы" not in caplog.text
+
+
+@pytest.mark.parametrize("status", ["pending", "reading", "postponed", "rejected"])
+async def test_content_recommendation_access(
+    app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient, status: str
+) -> None:
+    body = payload()
+    assert (await client.post(URL, json=body)).status_code == 201
+    path = f"/api/v1/books/{body['id']}/content"
+    recipient = headers(app, users[1])
+    missing = await client.get(f"/api/v1/books/{uuid4()}/content", headers=recipient)
+    foreign = await client.get(path, headers=recipient)
+    assert missing.status_code == foreign.status_code == 404
+    assert (
+        missing.json()
+        == foreign.json()
+        == {"error": {"code": "book_not_found", "message": "Книга не найдена"}}
+    )
+    async with app.state.session_factory.begin() as session:
+        session.add(
+            Recommendation(
+                sender_id=users[0],
+                receiver_id=users[1],
+                book_id=UUID(str(body["id"])),
+                status=status,
+            )
+        )
+    result = await client.get(path, headers=recipient)
+    if status == "rejected":
+        assert result.status_code == 404 and result.json() == missing.json()
+        assert (await client.get(path)).status_code == 200
+    else:
+        assert (
+            result.status_code == 200 and result.json()["chapters"] == body["chapters"]
+        )
+        assert (
+            await client.get(f"{URL}/current", headers=recipient)
+        ).status_code == 404
+
+
+async def test_sender_without_library_entry_has_no_access(
+    app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient
+) -> None:
+    body = payload()
+    assert (await client.post(URL, json=body)).status_code == 201
+    book_id = UUID(str(body["id"]))
+    async with app.state.session_factory.begin() as session:
+        session.add(
+            Recommendation(
+                sender_id=users[0],
+                receiver_id=users[1],
+                book_id=book_id,
+                status="pending",
+            )
+        )
+        await session.execute(delete(UserBook).where(UserBook.book_id == book_id))
+    response = await client.get(f"/api/v1/books/{book_id}/content")
+    assert (
+        response.status_code == 404
+        and response.json()["error"]["code"] == "book_not_found"
+    )
+
+
+async def test_read_requires_session_and_uuid(client: AsyncClient) -> None:
+    invalid = await client.get("/api/v1/books/invalid/content")
+    assert invalid.status_code == 422
+    client.headers.pop("authorization")
+    for path in (f"{URL}/current", f"/api/v1/books/{uuid4()}/content"):
+        response = await client.get(path)
+        assert response.status_code == 401
+        assert response.headers["WWW-Authenticate"] == "Bearer"

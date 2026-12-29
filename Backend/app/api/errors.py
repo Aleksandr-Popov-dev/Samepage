@@ -11,6 +11,8 @@ from app.schemas.common import ErrorDetail, ErrorResponse
 logger = logging.getLogger(__name__)
 
 DOMAIN_ERRORS = {
+    ErrorCode.NO_CURRENT_BOOK: (404, "Нет книги, которую вы сейчас читаете"),
+    ErrorCode.BOOK_NOT_FOUND: (404, "Книга не найдена"),
     ErrorCode.BOOK_ID_CONFLICT: (409, "Книга с таким идентификатором уже существует"),
     ErrorCode.NOT_AUTHENTICATED: (401, "Требуется вход"),
     ErrorCode.TOKEN_EXPIRED: (401, "Срок действия токена истёк"),

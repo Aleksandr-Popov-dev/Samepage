@@ -1,21 +1,20 @@
 from collections.abc import Awaitable, Callable
-from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.routing import APIRoute
 from starlette.types import Message
 
 from app.api.dependencies.auth import CurrentUser
-from app.api.dependencies.session import Session
-from app.repositories.library import LibraryRepository
+from app.api.dependencies.library import Library
 from app.schemas.common import ErrorResponse
-from app.schemas.library import LibraryUpload, UploadResult
-from app.services.library import LibraryService
+from app.schemas.library import LibraryItem, LibraryUpload, UploadResult
 
 
 class BookUploadRoute(APIRoute):
     def get_route_handler(self) -> Callable[[Request], Awaitable[Response]]:
         handler = super().get_route_handler()
+        if "POST" not in self.methods:
+            return handler
 
         async def limited(request: Request) -> Response:
             limit = request.app.state.settings.max_book_size_bytes
@@ -44,8 +43,12 @@ class BookUploadRoute(APIRoute):
 router = APIRouter(tags=["library"], route_class=BookUploadRoute)
 
 
-async def get_library_service(session: Session) -> LibraryService:
-    return LibraryService(LibraryRepository(session))
+@router.get(
+    "/me/library/current",
+    responses={401: {"model": ErrorResponse}, 404: {"model": ErrorResponse}},
+)
+async def current_book(user: CurrentUser, service: Library) -> LibraryItem:
+    return await service.current_book(user.id)
 
 
 @router.post(
@@ -63,7 +66,7 @@ async def upload(
     body: LibraryUpload,
     response: Response,
     user: CurrentUser,
-    service: Annotated[LibraryService, Depends(get_library_service)],
+    service: Library,
 ) -> UploadResult:
     result = await service.upload(user.id, body)
     if result.duplicate:

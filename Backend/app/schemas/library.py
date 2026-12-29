@@ -27,7 +27,7 @@ class LibraryUpload(ApiModel):
     updated_at: UTCDateTime | None = None
 
 
-class UploadResult(ApiModel):
+class LibraryItem(ApiModel):
     book_id: UUID
     title: str
     author: str
@@ -35,4 +35,13 @@ class UploadResult(ApiModel):
     status: BookStatus
     progress: float
     updated_at: UTCDateTime
+
+
+class UploadResult(LibraryItem):
     duplicate: bool
+
+
+class BookContentResponse(ApiModel):
+    book_id: UUID
+    format_version: int
+    chapters: list[Chapter] = Field(repr=False)
