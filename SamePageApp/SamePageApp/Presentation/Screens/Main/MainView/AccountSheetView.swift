@@ -50,7 +50,6 @@ struct AccountSheetView: View {
     }
 }
 
-#Preview("Выгрузка") { AccountSheetView(window: .folder, viewModel: TabNavigationViewModel()) }
 #Preview("Своя книга") { AccountSheetView(window: .ownBook, viewModel: TabNavigationViewModel()) }
 #Preview("Чужая книга") { AccountSheetView(window: .otherBook, viewModel: TabNavigationViewModel()) }
 #Preview("Выбор книги") { AccountSheetView(window: .chooseBook, viewModel: TabNavigationViewModel()) }

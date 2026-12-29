@@ -14,8 +14,9 @@ struct LibraryUploadView: View {
                 Text(message)
             }
         } else {
-            Button("Выгрузить книгу", systemImage: "book.badge.plus") { choosing = true }
+            Button("Выгрузить книгу", systemImage: "square.and.arrow.up") { choosing = true }
                 .labelStyle(.iconOnly)
+                .tint(.orange)
                 .disabled(uploads.busy)
                 .fileImporter(isPresented: $choosing, allowedContentTypes: [.epub]) { result in
                     Task { await uploads.select(result) }

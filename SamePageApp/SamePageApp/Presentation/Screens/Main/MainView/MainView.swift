@@ -44,6 +44,7 @@ extension MainView {
         }
         return MainView(viewModel: model, book: reader, auth: auth.makeViewModel())
             .environmentObject(AppDependencies().makeLibraryUploadViewModel())
+            .environmentObject(AppDependencies().makeFolderUploadViewModel())
     }
 }
 

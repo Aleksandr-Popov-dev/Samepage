@@ -59,9 +59,16 @@ final class TabNavigationUITests: XCTestCase {
         tap("Редактировать профиль")
         title("Редактировать профиль")
         tap("Закрыть")
-        tap("Выгрузка из папки")
-        title("Выгрузка из папки")
-        tap("Закрыть")
+        tap("Выгрузить книги из папки")
+        let cancel = app.buttons.matching(NSPredicate(
+            format: "label IN %@", ["Cancel", "Отменить", "Отмена"]
+        )).firstMatch
+        if cancel.waitForExistence(timeout: 10) {
+            cancel.tap()
+        } else {
+            title("Выгрузка из папки")
+            tap("Закрыть")
+        }
         tap("Меню книги")
         tap("Удалить")
         title("Удалить книгу из библиотеки?")

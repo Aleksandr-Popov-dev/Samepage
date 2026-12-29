@@ -2,6 +2,7 @@ import SwiftUI
 
 struct TabNavigationView: View {
     @EnvironmentObject private var auth: AuthViewModel
+    @EnvironmentObject private var folder: FolderUploadViewModel
     let root: AccountRoute
     @ObservedObject var viewModel: TabNavigationViewModel
 
@@ -15,6 +16,8 @@ struct TabNavigationView: View {
         .sheet(item: Binding(get: { viewModel.sheet }, set: viewModel.present)) { window in
             if window == .edit, let user = auth.session?.user {
                 EditProfileView(user: user, save: auth.saveProfile)
+            } else if window == .folder {
+                FolderUploadView().task { await folder.open() }
             } else {
                 AccountSheetView(window: window, viewModel: viewModel)
             }
@@ -97,10 +100,11 @@ struct TabNavigationView: View {
                 Spacer()
                 if route == .profile {
                     LibraryUploadView(showsResult: false)
-                    Button("Выгрузка из папки", systemImage: "folder.badge.plus") {
+                    Button("Выгрузить книги из папки", systemImage: "folder") {
                         viewModel.present(.folder)
                     }
                     .labelStyle(.iconOnly)
+                    .tint(.orange)
                 }
             }
             Picker("Библиотека", selection: Binding(
