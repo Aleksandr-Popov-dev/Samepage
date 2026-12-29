@@ -13,17 +13,12 @@ struct MainView: View {
                 .allowsHitTesting(viewModel.selected == .book)
                 .accessibilityHidden(viewModel.selected != .book)
 
-            if viewModel.selected != .book {
-                if auth.session == nil {
-                    AuthSessionView(viewModel: auth)
-                        .padding(.bottom, 70)
-                } else {
-                    Text(viewModel.selected.rawValue)
-                        .font(.largeTitle.bold())
-                        .accessibilityAddTraits(.isHeader)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        .padding()
-                }
+            if let user = auth.session?.user {
+                AccountTabsView(selected: viewModel.selected)
+                    .id(user.id)
+            } else if viewModel.selected != .book {
+                AuthSessionView(viewModel: auth)
+                    .padding(.bottom, 70)
             }
         }
         .overlay(alignment: .bottom) {

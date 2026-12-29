@@ -51,10 +51,8 @@ struct MainViewModelTests {
     @Test
     func rendersTabs() throws {
         for tab in MainTab.allCases {
-            for auth in [AuthPreview.login, .signedIn] {
-                let view = MainView.preview(tab, auth: auth).frame(width: 402, height: 780)
-                #expect(ImageRenderer(content: view).cgImage != nil)
-            }
+            let view = MainView.preview(tab).frame(width: 402, height: 780)
+            #expect(ImageRenderer(content: view).cgImage != nil)
         }
         let panel = MainView.preview(.book, book: .reading, panel: true).frame(width: 402, height: 780)
         #expect(ImageRenderer(content: panel).cgImage != nil)

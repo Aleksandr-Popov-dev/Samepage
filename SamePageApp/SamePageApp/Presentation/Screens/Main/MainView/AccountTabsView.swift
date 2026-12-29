@@ -1,0 +1,21 @@
+import SwiftUI
+
+struct AccountTabsView: View {
+    let selected: MainTab
+    @StateObject private var friends = TabNavigationViewModel()
+    @StateObject private var profile = TabNavigationViewModel()
+
+    var body: some View {
+        switch selected {
+        case .book:
+            EmptyView()
+        case .friends:
+            TabNavigationView(root: .friends, viewModel: friends)
+        case .profile:
+            TabNavigationView(root: .profile, viewModel: profile)
+        }
+    }
+}
+
+#Preview("Друзья") { AccountTabsView(selected: .friends) }
+#Preview("Профиль") { AccountTabsView(selected: .profile) }
