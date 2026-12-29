@@ -1,0 +1,38 @@
+from typing import Annotated
+from uuid import UUID
+
+from pydantic import Field, StrictInt
+
+from app.domain.book_status import BookStatus
+from app.schemas.common import ApiModel, UTCDateTime
+
+BookString = Annotated[str, Field(pattern=r"^[^\x00]*$")]
+
+
+class Chapter(ApiModel):
+    id: StrictInt
+    title: BookString
+    text: BookString = Field(repr=False)
+
+
+class LibraryUpload(ApiModel):
+    id: UUID
+    title: BookString = Field(min_length=1, max_length=500)
+    author: BookString = Field(max_length=300)
+    language: BookString = Field(max_length=16)
+    format_version: StrictInt = Field(ge=1, le=2_147_483_647)
+    chapters: list[Chapter] = Field(repr=False)
+    status: BookStatus = BookStatus.READING
+    progress: float = Field(default=0, strict=True, ge=0, le=1)
+    updated_at: UTCDateTime | None = None
+
+
+class UploadResult(ApiModel):
+    book_id: UUID
+    title: str
+    author: str
+    language: str
+    status: BookStatus
+    progress: float
+    updated_at: UTCDateTime
+    duplicate: bool

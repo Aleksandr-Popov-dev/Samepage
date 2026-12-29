@@ -1,0 +1,77 @@
+from uuid import UUID
+
+from sqlalchemy import or_, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models import Book, BookContent, Recommendation, User, UserBook
+
+
+class LibraryRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+
+    async def lock_owner(self, user_id: UUID) -> None:
+        await self.session.scalar(
+            select(User.id).where(User.id == user_id).with_for_update(key_share=True)
+        )
+
+    async def find_entry(
+        self, user_id: UUID, book_id: UUID, dedup_key: str
+    ) -> tuple[Book, UserBook] | None:
+        query = (
+            select(Book, UserBook)
+            .join(UserBook, UserBook.book_id == Book.id)
+            .where(
+                UserBook.user_id == user_id,
+                or_(UserBook.book_id == book_id, UserBook.dedup_key == dedup_key),
+            )
+            .order_by((UserBook.book_id == book_id).desc())
+            .limit(1)
+        )
+        row = (await self.session.execute(query)).first()
+        return (row.Book, row.UserBook) if row else None
+
+    async def insert_book(
+        self,
+        book_id: UUID,
+        title: str,
+        author: str,
+        language: str,
+        chapter_count: int,
+        uploaded_by: UUID,
+    ) -> Book | None:
+        statement = (
+            insert(Book)
+            .values(
+                id=book_id,
+                title=title,
+                author=author,
+                language=language,
+                chapter_count=chapter_count,
+                uploaded_by=uploaded_by,
+            )
+            .on_conflict_do_nothing(index_elements=[Book.id])
+            .returning(Book)
+        )
+        return await self.session.scalar(statement)
+
+    async def recommended_book(self, user_id: UUID, book_id: UUID) -> Book | None:
+        query = (
+            select(Book)
+            .join(Recommendation, Recommendation.book_id == Book.id)
+            .where(
+                Book.id == book_id,
+                Recommendation.receiver_id == user_id,
+                Recommendation.status != "rejected",
+            )
+            .limit(1)
+            .with_for_update(read=True)
+        )
+        return await self.session.scalar(query)
+
+    async def save(self, entry: UserBook, content: BookContent | None) -> None:
+        if content is not None:
+            self.session.add(content)
+        self.session.add(entry)
+        await self.session.flush()

@@ -11,6 +11,7 @@ from app.schemas.common import ErrorDetail, ErrorResponse
 logger = logging.getLogger(__name__)
 
 DOMAIN_ERRORS = {
+    ErrorCode.BOOK_ID_CONFLICT: (409, "Книга с таким идентификатором уже существует"),
     ErrorCode.NOT_AUTHENTICATED: (401, "Требуется вход"),
     ErrorCode.TOKEN_EXPIRED: (401, "Срок действия токена истёк"),
     ErrorCode.INVALID_TOKEN: (401, "Недействительный токен"),
@@ -21,6 +22,7 @@ DOMAIN_ERRORS = {
 }
 
 HTTP_ERRORS = {
+    413: ("book_too_large", "Книга слишком большая"),
     401: ("not_authenticated", "Требуется вход"),
     404: ("not_found", "Адрес не найден"),
     405: ("method_not_allowed", "Метод не поддерживается"),
