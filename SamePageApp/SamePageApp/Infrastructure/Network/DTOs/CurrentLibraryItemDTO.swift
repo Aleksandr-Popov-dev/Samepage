@@ -1,0 +1,11 @@
+import Foundation
+
+struct CurrentLibraryItemDTO: Decodable {
+    let bookId: UUID
+    let title: String
+    let author: String
+    let language: String
+    let status: String
+    let progress: Double
+    let updatedAt: String
+}

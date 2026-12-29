@@ -28,13 +28,34 @@ final class CurrentBookStorage {
         return StoredBook(book: book, position: position, status: status)
     }
 
-    func replace(_ book: Book, position: ReadingPosition, status: BookStatus) async throws -> Date {
+    func localSource() throws -> BookSource? {
+        guard let record = try modelContext().fetch(FetchDescriptor<CurrentBookRecord>()).first else {
+            return nil
+        }
+        guard let status = BookStatus(rawValue: record.statusRaw),
+              (0..<max(0, record.totalPages)).contains(record.currentPage) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let position = ReadingPosition(currentPage: record.currentPage, totalPages: record.totalPages)
+        return BookSource(
+            id: record.id, title: record.title, author: record.author, language: record.language,
+            userID: record.libraryUserID, serverBookID: record.serverBookID, status: status,
+            progress: status == .finished ? 1 : position.progress, updatedAt: record.updatedAt,
+            isUntouchedImport: record.isUntouchedImport
+        )
+    }
+
+    func replace(
+        _ book: Book, position: ReadingPosition, status: BookStatus,
+        source: BookSource? = nil, validate: () throws -> Void = {}
+    ) async throws -> Date {
         let file = BookContentFile(formatVersion: book.formatVersion, bookID: book.id, chapters: book.chapters)
         let staged = try await file.stage(in: directory)
         let files = FileManager.default
         defer { try? files.removeItem(at: staged) }
         try Task.checkCancellation()
         let context = try modelContext()
+        try validate()
         let records = try context.fetch(FetchDescriptor<CurrentBookRecord>())
         let content = directory.appending(path: "content.json")
         let backup = directory.appending(path: UUID().uuidString)
@@ -52,6 +73,12 @@ final class CurrentBookStorage {
         }
         for record in records { context.delete(record) }
         let imported = CurrentBookRecord(book: book, position: position, status: status)
+        if let source {
+            imported.libraryUserID = source.userID
+            imported.serverBookID = source.serverBookID
+            imported.updatedAt = source.updatedAt
+            imported.isUntouchedImport = source.isUntouchedImport
+        }
         context.insert(imported)
         do {
             try context.save()

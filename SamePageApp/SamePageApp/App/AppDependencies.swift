@@ -22,15 +22,14 @@ struct AppDependencies {
 
     func makeBookViewModel() -> BookViewModel {
         let repository = BookRepository(parser: EpubParserService())
+        let library = LibraryRepository(client: client, sessions: sessions, storage: currentBook.storage)
         return BookViewModel(
             importBook: ImportBookUseCase(repository: repository),
             paginateBook: PaginateBookUseCase(service: PaginationService()),
-            restoreBook: RestoreCurrentBookUseCase(repository: currentBook),
+            restoreBook: RestoreCurrentBookUseCase(repository: currentBook, library: library),
             saveBook: SaveCurrentBookUseCase(repository: currentBook),
             savePosition: SaveReadingPositionUseCase(repository: currentBook),
-            uploadBook: UploadCurrentBookUseCase(repository: LibraryRepository(
-                client: client, sessions: sessions, storage: currentBook.storage
-            ))
+            uploadBook: UploadCurrentBookUseCase(repository: library)
         )
     }
 

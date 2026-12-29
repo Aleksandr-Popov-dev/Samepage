@@ -30,3 +30,48 @@ struct LibraryRepository: LibraryRepositoryProtocol {
         try storage.savePair(bookID: bookID, userID: userID, serverBookID: serverBookID)
     }
 }
+
+// MARK: - Download
+
+extension LibraryRepository: BookDownloadRepositoryProtocol {
+    func localSource() throws -> BookSource? {
+        try storage.localSource()
+    }
+
+    func currentSource(userID: UUID) async throws -> BookSource? {
+        let request = APIRequest(method: .get, path: "me/library/current", userID: userID)
+        let item: CurrentLibraryItemDTO
+        do {
+            item = try await client.send(request, as: CurrentLibraryItemDTO.self)
+        } catch APIError.server(404, "no_current_book", _) {
+            return nil
+        }
+        guard item.status == "reading", (0...1).contains(item.progress),
+              let date = try? Date(item.updatedAt, strategy: .iso8601) else {
+            throw APIError.invalidResponse
+        }
+        return BookSource(
+            id: item.bookId, title: item.title, author: item.author, language: item.language,
+            userID: userID, serverBookID: item.bookId, status: .reading, progress: item.progress,
+            updatedAt: date, isUntouchedImport: false
+        )
+    }
+
+    func chapters(bookID: UUID, userID: UUID) async throws -> [Chapter] {
+        let request = APIRequest(method: .get, path: "books/\(bookID)/content", userID: userID)
+        let content = try await client.send(request, as: BookContentDTO.self)
+        let file = BookContentFile(
+            formatVersion: content.formatVersion, bookID: content.bookId, chapters: content.chapters
+        )
+        guard content.bookId == bookID, try file.isSupported() else { throw APIError.invalidResponse }
+        return content.chapters
+    }
+
+    func saveDownload(_ stored: StoredBook, source: BookSource) async throws {
+        _ = try await storage.replace(
+            stored.book, position: stored.position, status: stored.status, source: source
+        ) {
+            guard sessions.activeUserID == source.userID else { throw CancellationError() }
+        }
+    }
+}

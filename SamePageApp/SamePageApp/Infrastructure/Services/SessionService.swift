@@ -19,6 +19,8 @@ final class SessionService {
 
     // MARK: - Session
 
+    var activeUserID: UUID? { current?.user.id }
+
     func currentUserID() async throws -> UUID? {
         try await load()?.user.id
     }

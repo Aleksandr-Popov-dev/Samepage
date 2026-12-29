@@ -24,6 +24,11 @@ struct ContentView: View {
                         .padding()
                 }
             }
+            .onChange(of: auth.session?.user.id) { _, userID in
+                if userID != nil, auth.isChecking == false {
+                    Task { await book.didSignIn() }
+                }
+            }
             .sheet(isPresented: $showsAccount) {
                 NavigationStack {
                     AuthSessionView(viewModel: auth)

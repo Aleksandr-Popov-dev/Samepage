@@ -35,12 +35,22 @@ struct BookView: View {
                     .font(.title.bold())
                 Text("Выберите файл в формате EPUB в приложении „Файлы“, чтобы начать чтение.")
                     .foregroundStyle(.secondary)
+                if viewModel.downloadFailed {
+                    Text("Не удалось загрузить книгу с сервера")
+                        .foregroundStyle(.red)
+                }
                 chooseButton("Выбрать книгу")
             }
             .multilineTextAlignment(.center)
             .padding(24)
         case .loading:
             ProgressView("Загрузка книги…")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay(alignment: .bottom) {
+                    if viewModel.isDownloading {
+                        Text("Загружаем книгу с сервера…").padding()
+                    }
+                }
         case .error(let message, let canReturn):
             VStack(spacing: 16) {
                 Image(systemName: "exclamationmark.triangle")
@@ -85,6 +95,14 @@ struct BookView: View {
 
 #Preview("Загрузка") {
     BookView(viewModel: BookPreview.loading.makeViewModel())
+}
+
+#Preview("Загрузка с сервера") {
+    BookView(viewModel: BookPreview.downloading.makeViewModel())
+}
+
+#Preview("Ошибка загрузки") {
+    BookView(viewModel: BookPreview.downloadError.makeViewModel())
 }
 
 #Preview("Ошибка файла") {

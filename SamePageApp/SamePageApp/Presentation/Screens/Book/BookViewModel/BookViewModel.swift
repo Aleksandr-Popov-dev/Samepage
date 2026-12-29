@@ -13,8 +13,11 @@ final class BookViewModel: ObservableObject {
     @Published private(set) var errorMessage: String?
     @Published private(set) var status: BookStatus?
 
+    @Published private(set) var isDownloading = false
+    @Published private(set) var downloadFailed = false
+
     var state: BookScreenState {
-        if isImporting || isPaginating { return .loading }
+        if isImporting || isPaginating || isDownloading { return .loading }
         if let errorMessage { return .error(message: errorMessage, canReturn: pagination != nil) }
         guard let pagination else { return book == nil ? .empty : .loading }
         let position = pagination.position
@@ -35,6 +38,7 @@ final class BookViewModel: ObservableObject {
     private(set) var uploadTask: Task<Void, Never>?
     private var checkedLocalBook = false
     private var restoreTask: Task<StoredBook?, Error>?
+    private var downloadTask: Task<(StoredBook, BookPagination)?, Error>?
     private var savedPosition: ReadingPosition?
     private var pageStyle: PageStyle?
     private var paginationTask: Task<(BookPagination?, Date?), Error>?
@@ -99,6 +103,13 @@ final class BookViewModel: ObservableObject {
         self.status = nextStatus
     }
 
+    func didSignIn() async {
+        guard book == nil, isImporting == false, let pageStyle else { return }
+        errorMessage = nil
+        checkedLocalBook = false
+        await paginate(for: pageStyle.size)
+    }
+
     func openFile(_ url: URL) async {
         guard isImporting == false else { return }
         let previousBook = book
@@ -118,10 +129,12 @@ final class BookViewModel: ObservableObject {
                 local = try await restoreBook.execute()
                 try Task.checkCancellation()
             }
+            cancelDownload()
             uploadTask?.cancel()
             uploadTask = nil
             restoreTask?.cancel()
             restoreTask = nil
+            isPaginating = false
             checkedLocalBook = true
             paginationTask?.cancel()
             pagination = nil
@@ -158,7 +171,8 @@ final class BookViewModel: ObservableObject {
         let style = PageStyle(size: size)
         guard style.canFitText else { return }
         pageStyle = style
-        if book == nil, !checkedLocalBook {
+        if book == nil, !checkedLocalBook || downloadTask != nil {
+            cancelDownload()
             restoreTask?.cancel()
             let task = Task { try await restoreBook.execute() }
             restoreTask = task
@@ -173,6 +187,10 @@ final class BookViewModel: ObservableObject {
             isPaginating = false
             guard !Task.isCancelled else { return }
             checkedLocalBook = true
+            if case .success(nil) = result {
+                await download(for: style)
+                return
+            }
             if case .success(let stored?) = result {
                 book = stored.book
                 status = stored.status
@@ -240,6 +258,44 @@ final class BookViewModel: ObservableObject {
 
     // MARK: - Private Methods
 
+    private func cancelDownload() {
+        downloadTask?.cancel()
+        downloadTask = nil
+        isDownloading = false
+        downloadFailed = false
+    }
+
+    private func download(for style: PageStyle) async {
+        let task = Task {
+            try await restoreBook.download(style: style, paginate: paginateBook) {
+                isDownloading = true
+            }
+        }
+        downloadTask = task
+        let result = await withTaskCancellationHandler {
+            await task.result
+        } onCancel: {
+            task.cancel()
+        }
+        guard downloadTask == task else { return }
+        downloadTask = nil
+        isDownloading = false
+        guard Task.isCancelled == false else {
+            checkedLocalBook = false
+            return
+        }
+        switch result {
+        case .success(let (stored, layout)?):
+            book = stored.book
+            status = stored.status
+            pagination = layout
+        case .success(nil), .failure(is CancellationError):
+            break
+        case .failure:
+            downloadFailed = true
+        }
+    }
+
     private func message(for error: BookImportError) -> String {
         switch error {
         case .unsupportedFormat: "Неподдерживаемый формат файла. Выберите книгу в формате EPUB."
@@ -255,8 +311,10 @@ final class BookViewModel: ObservableObject {
 
 #if DEBUG
 extension BookViewModel {
-    func configurePreview(loading: Bool, failed: Bool, layout: BookPagination?) {
+    func configurePreview(loading: Bool, failed: Bool, downloading: Bool, downloadError: Bool, layout: BookPagination?) {
         checkedLocalBook = true
+        isDownloading = downloading
+        downloadFailed = downloadError
         isImporting = loading
         errorMessage = failed ? message(for: .damagedArchive) : nil
         pagination = layout

@@ -10,14 +10,19 @@ nonisolated struct BookContentFile: Codable {
         let url = directory.appending(path: "content.json")
         guard let data = try? Data(contentsOf: url, options: .mappedIfSafe),
               let file = try? JSONDecoder().decode(Self.self, from: data),
-              file.formatVersion == 1, file.bookID == bookID, !file.chapters.isEmpty else { return nil }
+              file.bookID == bookID, try file.isSupported() else { return nil }
+        return file
+    }
+
+    func isSupported() throws -> Bool {
+        guard formatVersion == 1, chapters.isEmpty == false else { return false }
         var ids = Set<Int>()
-        for chapter in file.chapters {
+        for chapter in chapters {
             try Task.checkCancellation()
             guard ids.insert(chapter.id).inserted,
-                  chapter.text.rangeOfCharacter(from: .whitespacesAndNewlines.inverted) != nil else { return nil }
+                  chapter.text.rangeOfCharacter(from: .whitespacesAndNewlines.inverted) != nil else { return false }
         }
-        return file
+        return true
     }
 
     @concurrent
