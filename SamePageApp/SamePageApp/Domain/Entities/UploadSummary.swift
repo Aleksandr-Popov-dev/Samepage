@@ -1,4 +1,4 @@
-nonisolated struct UploadSummary: Equatable, Sendable {
+nonisolated struct UploadSummary: Codable, Equatable, Sendable {
     let found: Int
     var added = 0
     var duplicates = 0

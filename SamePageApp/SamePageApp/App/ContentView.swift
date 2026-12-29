@@ -20,7 +20,7 @@ struct ContentView: View {
             .environmentObject(folder)
             .onChange(of: auth.session?.user.id) {
                 uploads.clear()
-                folder.resetSession()
+                folder.resetSession(userID: auth.session?.user.id)
             }
             .task { await auth.restoreSession() }
             .task(id: auth.session?.user.id) { await auth.refreshProfile() }

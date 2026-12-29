@@ -22,11 +22,18 @@ final class FolderUploadViewModel: ObservableObject {
     private let find: FindBooksUseCase
 
     private let queue: UploadFolderUseCase
+    private let background: ContinueUploadUseCase?
+    private var userID: UUID?
+    private var failures: [String: String] = [:]
     private var work: Task<Void, Never>?
 
     // MARK: - Init
 
-    init(select: SelectFolderUseCase, find: FindBooksUseCase, queue: UploadFolderUseCase) {
+    init(
+        select: SelectFolderUseCase, find: FindBooksUseCase,
+        queue: UploadFolderUseCase, background: ContinueUploadUseCase? = nil
+    ) {
+        self.background = background
         self.queue = queue
         self.select = select
         self.find = find
@@ -72,7 +79,16 @@ final class FolderUploadViewModel: ObservableObject {
         running = true
         clearResult()
         let session = queue.sessionID
-        let task = Task { await run(folder, session: session) }
+        let cancelWork: @MainActor () -> Void = { [weak self] in self?.cancel() }
+        let task = Task {
+            guard Task.isCancelled == false, session == queue.sessionID else { return }
+            await background?.begin(userID: userID, cancel: cancelWork)
+            if Task.isCancelled == false && session == queue.sessionID {
+                await run(folder, session: session)
+            }
+            let complete = summary?.remaining == 0 && session == queue.sessionID
+            background?.finish(success: complete && Task.isCancelled == false)
+        }
         work = task
         await task.value
         work = nil
@@ -84,10 +100,18 @@ final class FolderUploadViewModel: ObservableObject {
         work?.cancel()
     }
 
-    func resetSession() {
+    func resetSession(userID: UUID?) {
         cancel()
         clearResult()
+        self.userID = userID
         addedCount = 0
+        guard let userID, let saved = background?.restore(userID: userID) else { return }
+        failures = saved.failures
+        let paths = failures.keys.sorted()
+        files = paths.map { URL(filePath: $0) }
+        states = paths.compactMap { failures[$0].map(UploadFileState.failed) }
+        summary = saved.summary
+        if saved.summary.found == 0 { message = "Книги не найдены" }
     }
 
     // MARK: - Private Methods
@@ -95,6 +119,7 @@ final class FolderUploadViewModel: ObservableObject {
     private func clearResult() {
         files = []
         states = []
+        failures = [:]
         summary = nil
         message = nil
     }
@@ -106,18 +131,32 @@ final class FolderUploadViewModel: ObservableObject {
             files = found
             states = Array(repeating: .waiting, count: found.count)
             summary = UploadSummary(found: found.count)
-            if found.isEmpty { message = "Книги не найдены"; return }
+            report()
+            if found.isEmpty {
+                message = "Книги не найдены"
+                return
+            }
             try await queue.execute(files: found, folder: folder, session: session) { [weak self] index, state in
-                guard let self, self.states.indices.contains(index) else { return }
+                guard let self, self.queue.sessionID == session, self.states.indices.contains(index) else { return }
                 self.states[index] = state
                 self.summary?.record(state)
                 if state == .added { self.addedCount += 1 }
+                if case .failed(let reason) = state {
+                    let relative = found[index].pathComponents.dropFirst(folder.url.pathComponents.count)
+                    self.failures[relative.joined(separator: "/")] = reason
+                }
+                if state != .unpacking && state != .uploading { self.report() }
             }
         } catch is CancellationError {
             if summary == nil && queue.sessionID == session { summary = UploadSummary(found: 0) }
         } catch {
             if queue.sessionID == session { message = "Не удалось получить доступ к файлу." }
         }
+    }
+
+    private func report() {
+        guard let summary else { return }
+        background?.report(UploadCheckpoint(summary: summary, failures: failures), userID: userID)
     }
 
     #if DEBUG

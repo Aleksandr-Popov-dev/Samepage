@@ -1,3 +1,4 @@
+import BackgroundTasks
 import Foundation
 import SwiftData
 
@@ -43,7 +44,11 @@ struct AppDependencies {
                 repository: repo, upload: UploadLibraryBookUseCase(repository: LibraryRepository(
                     client: client, sessions: sessions, storage: currentBook.storage
                 ))
-            )
+            ),
+            background: ContinueUploadUseCase(service: BackgroundUploadService(
+                storage: UploadCheckpointStorage(defaults: .standard),
+                bundleID: Bundle.main.bundleIdentifier ?? ""
+            ))
         )
     }
 
