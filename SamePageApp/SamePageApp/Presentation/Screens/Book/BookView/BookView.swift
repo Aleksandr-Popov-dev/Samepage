@@ -48,7 +48,7 @@ struct BookView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay(alignment: .bottom) {
                     if viewModel.isDownloading {
-                        Text("Загружаем книгу с сервера…").padding()
+                        Text("Загружаем книгу с сервера…").padding(.bottom, 76)
                     }
                 }
         case .error(let message, let canReturn):

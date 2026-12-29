@@ -5,7 +5,7 @@ final class AuthUITests: XCTestCase {
     func testValidationAndSwitchingModes() {
         let app = XCUIApplication()
         app.launch()
-        let login = app.buttons["Вход"]
+        let login = app.buttons["Друзья"]
         XCTAssertTrue(login.waitForExistence(timeout: 10))
         login.tap()
         XCTAssertTrue(app.staticTexts["Вход"].waitForExistence(timeout: 10))
@@ -16,6 +16,8 @@ final class AuthUITests: XCTestCase {
         app.buttons["Нет аккаунта? Зарегистрироваться"].tap()
         XCTAssertFalse(missing.exists)
         XCTAssertTrue(app.staticTexts["Регистрация"].exists)
+        app.buttons["Профиль"].tap()
+        XCTAssertTrue(app.staticTexts["Регистрация"].exists)
         XCTAssertEqual(app.textFields.count, 2)
         XCTAssertEqual(app.secureTextFields.count, 1)
         app.buttons["Зарегистрироваться"].tap()
@@ -23,7 +25,7 @@ final class AuthUITests: XCTestCase {
         app.buttons["Уже есть аккаунт? Войти"].tap()
         XCTAssertEqual(app.textFields.count, 1)
         XCTAssertFalse(app.staticTexts["Введите корректный email."].exists)
-        app.buttons["Закрыть"].tap()
+        app.buttons["Книга"].tap()
         XCTAssertTrue(app.buttons["Выбрать книгу"].waitForExistence(timeout: 5))
     }
 }

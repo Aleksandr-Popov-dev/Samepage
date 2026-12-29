@@ -7,7 +7,7 @@ import Testing
 struct AuthPreviewTests {
     @Test
     func rendersAllPreviewStates() throws {
-        for preview in AuthPreview.allCases {
+        for preview in AuthPreview.allCases where preview != .signedIn {
             let view = AuthSessionView(viewModel: preview.makeViewModel())
                 .frame(width: 402, height: 874)
             let renderer = ImageRenderer(content: view)

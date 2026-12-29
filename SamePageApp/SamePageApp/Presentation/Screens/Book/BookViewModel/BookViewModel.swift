@@ -6,6 +6,7 @@ import OSLog
 final class BookViewModel: ObservableObject {
     // MARK: - Published
 
+    @Published private(set) var isPanelVisible = false
     @Published private(set) var book: Book?
     @Published private(set) var isImporting = false
     @Published private(set) var pagination: BookPagination?
@@ -95,6 +96,7 @@ final class BookViewModel: ObservableObject {
         } else if x >= 2 * width / 3 {
             layout.turnPage(forward: true)
         } else {
+            isPanelVisible.toggle()
             return
         }
         guard layout.position != pagination?.position else { return }
@@ -161,6 +163,7 @@ final class BookViewModel: ObservableObject {
             checkedLocalBook = true
             paginationTask?.cancel()
             pagination = nil
+            isPanelVisible = false
             if let local, local.book.matches(imported) {
                 status = local.status
                 savedPosition = local.openingPosition
