@@ -96,6 +96,7 @@ struct TabNavigationView: View {
                 Text("Библиотека").font(.title2.bold())
                 Spacer()
                 if route == .profile {
+                    LibraryUploadView(showsResult: false)
                     Button("Выгрузка из папки", systemImage: "folder.badge.plus") {
                         viewModel.present(.folder)
                     }
@@ -113,6 +114,9 @@ struct TabNavigationView: View {
             .pickerStyle(.segmented)
             Button("Меню книги", systemImage: "book") {
                 viewModel.present(route == .profile ? .ownBook : .otherBook)
+            }
+            if route == .profile {
+                LibraryUploadView(showsResult: true)
             }
         }
     }

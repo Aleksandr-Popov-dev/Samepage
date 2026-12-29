@@ -34,6 +34,15 @@ struct AppDependencies {
         )
     }
 
+    func makeLibraryUploadViewModel() -> LibraryUploadViewModel {
+        LibraryUploadViewModel(
+            importer: ImportBookUseCase(repository: BookRepository(parser: EpubParserService())),
+            upload: UploadLibraryBookUseCase(repository: LibraryRepository(
+                client: client, sessions: sessions, storage: currentBook.storage
+            ))
+        )
+    }
+
     func makeAuthViewModel() -> AuthViewModel {
         let repository = AuthRepository(client: client, sessions: sessions)
         return AuthViewModel(

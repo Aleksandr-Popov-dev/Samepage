@@ -8,7 +8,7 @@ protocol LibraryRepositoryProtocol {
         bookID: UUID, userID: UUID, status: BookStatus, progress: Double, updatedAt: Date
     ) async throws
     func upload(
-        _ book: Book, requestID: UUID, userID: UUID, status: BookStatus,
+        _ book: Book, requestID: UUID, userID: UUID, status: LibraryBookStatus,
         progress: Double, updatedAt: Date
     ) async throws -> BookUploadResult
     func savePair(

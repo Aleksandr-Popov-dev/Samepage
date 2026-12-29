@@ -24,7 +24,7 @@ struct UploadCurrentBookUseCase {
             try Task.checkCancellation()
             guard repository.sessionID == sessionID else { throw CancellationError() }
             return try await repository.upload(
-                book, requestID: requestID, userID: userID, status: status,
+                book, requestID: requestID, userID: userID, status: status == .reading ? .reading : .finished,
                 progress: progress, updatedAt: date
             )
         }

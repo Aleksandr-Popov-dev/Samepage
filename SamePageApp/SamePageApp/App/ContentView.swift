@@ -3,15 +3,19 @@ import SwiftUI
 struct ContentView: View {
     @StateObject private var book: BookViewModel
     @StateObject private var auth: AuthViewModel
+    @StateObject private var uploads: LibraryUploadViewModel
     @StateObject private var main = MainViewModel()
 
     init(dependencies: AppDependencies) {
+        _uploads = StateObject(wrappedValue: dependencies.makeLibraryUploadViewModel())
         _book = StateObject(wrappedValue: dependencies.makeBookViewModel())
         _auth = StateObject(wrappedValue: dependencies.makeAuthViewModel())
     }
 
     var body: some View {
         MainView(viewModel: main, book: book, auth: auth)
+            .environmentObject(uploads)
+            .onChange(of: auth.session?.user.id) { uploads.clear() }
             .task { await auth.restoreSession() }
             .task(id: auth.session?.user.id) { await auth.refreshProfile() }
             .task { await book.observeConnectivity() }

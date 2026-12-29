@@ -35,7 +35,7 @@ struct MainView: View {
 extension MainView {
     static func preview(
         _ tab: MainTab, auth: AuthPreview = .login, book: BookPreview = .empty, panel: Bool = false
-    ) -> MainView {
+    ) -> some View {
         let model = MainViewModel()
         model.select(tab)
         let reader = book.makeViewModel()
@@ -43,6 +43,7 @@ extension MainView {
             reader.tapPage(at: page.style.size.width / 2)
         }
         return MainView(viewModel: model, book: reader, auth: auth.makeViewModel())
+            .environmentObject(AppDependencies().makeLibraryUploadViewModel())
     }
 }
 
