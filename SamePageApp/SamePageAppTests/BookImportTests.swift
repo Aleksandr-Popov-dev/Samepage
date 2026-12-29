@@ -43,6 +43,7 @@ final class BookImportTests: BookRepositoryProtocol {
         let model = BookViewModel(
             importBook: ImportBookUseCase(repository: self),
             paginateBook: PaginateBookUseCase(service: PaginationService()),
+            restoreBook: RestoreCurrentBookUseCase(repository: storage),
             saveBook: SaveCurrentBookUseCase(repository: storage),
             savePosition: SaveReadingPositionUseCase(repository: storage)
         )

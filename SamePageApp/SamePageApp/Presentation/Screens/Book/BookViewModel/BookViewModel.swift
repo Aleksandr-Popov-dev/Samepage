@@ -28,17 +28,25 @@ final class BookViewModel: ObservableObject {
 
     private let importBook: ImportBookUseCase
     private let paginateBook: PaginateBookUseCase
+    private let restoreBook: RestoreCurrentBookUseCase
     private let saveBook: SaveCurrentBookUseCase
     private let savePosition: SaveReadingPositionUseCase
+    private var checkedLocalBook = false
+    private var restoreTask: Task<StoredBook?, Error>?
+    private var savedPosition: ReadingPosition?
     private var pageStyle: PageStyle?
     private var paginationTask: Task<BookPagination?, Error>?
 
     // MARK: - Init
 
     init(
-        importBook: ImportBookUseCase, paginateBook: PaginateBookUseCase,
-        saveBook: SaveCurrentBookUseCase, savePosition: SaveReadingPositionUseCase
+        importBook: ImportBookUseCase,
+        paginateBook: PaginateBookUseCase,
+        restoreBook: RestoreCurrentBookUseCase,
+        saveBook: SaveCurrentBookUseCase,
+        savePosition: SaveReadingPositionUseCase
     ) {
+        self.restoreBook = restoreBook
         self.saveBook = saveBook
         self.savePosition = savePosition
         self.importBook = importBook
@@ -97,10 +105,29 @@ final class BookViewModel: ObservableObject {
             defer { isImporting = false }
             let imported = try await importBook.execute(from: url)
             try Task.checkCancellation()
+            if let book, book.matches(imported), status != nil {
+                errorMessage = nil
+                return
+            }
+            var local: StoredBook?
+            if book == nil, !checkedLocalBook {
+                local = try await restoreBook.execute()
+                try Task.checkCancellation()
+            }
+            restoreTask?.cancel()
+            restoreTask = nil
+            checkedLocalBook = true
             paginationTask?.cancel()
             pagination = nil
-            status = nil
-            book = imported
+            if let local, local.book.matches(imported) {
+                status = local.status
+                savedPosition = local.openingPosition
+                book = local.book
+            } else {
+                status = nil
+                savedPosition = nil
+                book = imported
+            }
             errorMessage = nil
         } catch is CancellationError {
             return
@@ -125,10 +152,31 @@ final class BookViewModel: ObservableObject {
         let style = PageStyle(size: size)
         guard style.canFitText else { return }
         pageStyle = style
+        if book == nil, !checkedLocalBook {
+            restoreTask?.cancel()
+            let task = Task { try await restoreBook.execute() }
+            restoreTask = task
+            isPaginating = true
+            let result = await withTaskCancellationHandler {
+                await task.result
+            } onCancel: {
+                task.cancel()
+            }
+            guard restoreTask == task else { return }
+            restoreTask = nil
+            isPaginating = false
+            guard !Task.isCancelled else { return }
+            checkedLocalBook = true
+            if case .success(let stored?) = result {
+                book = stored.book
+                status = stored.status
+                savedPosition = stored.openingPosition
+            }
+        }
         guard let book else { return }
         paginationTask?.cancel()
         isPaginating = true
-        let previous = position ?? pagination?.position
+        let previous = position ?? pagination?.position ?? savedPosition
         let isNewBook = status == nil
         let task = Task { [paginateBook, saveBook] in
             let layout = try await paginateBook.execute(book, style: style, previous: previous)
@@ -150,7 +198,15 @@ final class BookViewModel: ObservableObject {
         guard Task.isCancelled == false else { return }
         switch result {
         case .success(let layout):
+            if !isNewBook, let layout, layout.position != previous {
+                do {
+                    try savePosition.resize(layout)
+                } catch {
+                    Logger().error("Не удалось сохранить позицию после пересчёта страниц")
+                }
+            }
             pagination = layout
+            savedPosition = nil
             if status == nil, let layout {
                 status = layout.isLastPage ? .finished : .reading
             }
@@ -179,6 +235,7 @@ final class BookViewModel: ObservableObject {
 #if DEBUG
 extension BookViewModel {
     func configurePreview(loading: Bool, failed: Bool, layout: BookPagination?) {
+        checkedLocalBook = true
         isImporting = loading
         errorMessage = failed ? message(for: .damagedArchive) : nil
         pagination = layout

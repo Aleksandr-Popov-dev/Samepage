@@ -12,6 +12,22 @@ final class CurrentBookStorage {
         self.configuration = configuration
     }
 
+    func load() async throws -> StoredBook? {
+        let context = try modelContext()
+        guard let record = try context.fetch(FetchDescriptor<CurrentBookRecord>()).first,
+              let status = BookStatus(rawValue: record.statusRaw),
+              record.currentPage >= 0, record.currentPage < record.totalPages else { return nil }
+        let id = record.id
+        guard let file = try await BookContentFile.read(from: directory, bookID: id),
+              record.modelContext != nil else { return nil }
+        let book = Book(
+            id: id, title: record.title, author: record.author, language: record.language,
+            formatVersion: file.formatVersion, chapters: file.chapters
+        )
+        let position = ReadingPosition(currentPage: record.currentPage, totalPages: record.totalPages)
+        return StoredBook(book: book, position: position, status: status)
+    }
+
     func replace(_ book: Book, position: ReadingPosition, status: BookStatus) async throws {
         let file = BookContentFile(formatVersion: book.formatVersion, bookID: book.id, chapters: book.chapters)
         let staged = try await file.stage(in: directory)
@@ -51,14 +67,24 @@ final class CurrentBookStorage {
     }
 
     func update(bookID: UUID, position: ReadingPosition, status: BookStatus) throws {
+        try updatePosition(bookID: bookID, position: position, turnedPageStatus: status)
+    }
+
+    func resize(bookID: UUID, position: ReadingPosition) throws {
+        try updatePosition(bookID: bookID, position: position, turnedPageStatus: nil)
+    }
+
+    private func updatePosition(bookID: UUID, position: ReadingPosition, turnedPageStatus: BookStatus?) throws {
         let context = try modelContext()
         let query = FetchDescriptor<CurrentBookRecord>(predicate: #Predicate { $0.id == bookID })
         guard let record = try context.fetch(query).first else { throw CocoaError(.fileNoSuchFile) }
         record.currentPage = position.currentPage
         record.totalPages = position.totalPages
-        record.statusRaw = status.rawValue
-        record.updatedAt = .now
-        record.isUntouchedImport = false
+        if let turnedPageStatus {
+            record.statusRaw = turnedPageStatus.rawValue
+            record.updatedAt = .now
+            record.isUntouchedImport = false
+        }
         do {
             try context.save()
         } catch {

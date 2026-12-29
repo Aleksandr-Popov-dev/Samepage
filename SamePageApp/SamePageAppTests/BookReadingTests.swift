@@ -14,6 +14,7 @@ struct BookReadingTests {
         return BookViewModel(
             importBook: ImportBookUseCase(repository: repository),
             paginateBook: PaginateBookUseCase(service: service),
+            restoreBook: RestoreCurrentBookUseCase(repository: storage),
             saveBook: SaveCurrentBookUseCase(repository: storage),
             savePosition: SaveReadingPositionUseCase(repository: storage)
         )

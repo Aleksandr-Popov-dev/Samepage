@@ -25,6 +25,7 @@ struct AppDependencies {
         return BookViewModel(
             importBook: ImportBookUseCase(repository: repository),
             paginateBook: PaginateBookUseCase(service: PaginationService()),
+            restoreBook: RestoreCurrentBookUseCase(repository: currentBook),
             saveBook: SaveCurrentBookUseCase(repository: currentBook),
             savePosition: SaveReadingPositionUseCase(repository: currentBook)
         )

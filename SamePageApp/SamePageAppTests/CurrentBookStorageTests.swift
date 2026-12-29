@@ -54,6 +54,7 @@ struct CurrentBookStorageTests {
         #expect(try Data(contentsOf: file) == bytes)
 
         var fixture = EpubFixture()
+        fixture.files["OPS/package.opf"] = fixture.files["OPS/package.opf"]?.replacingOccurrences(of: "Книга", with: "Новая книга")
         fixture.files["OPS/b.xhtml"] = "<html><body/></html>"
         let replacement = try fixture.write()
         defer { try? FileManager.default.removeItem(at: replacement) }
