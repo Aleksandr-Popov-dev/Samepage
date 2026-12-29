@@ -2,6 +2,8 @@ from enum import StrEnum
 
 
 class ErrorCode(StrEnum):
+    AVATAR_TOO_LARGE = "avatar_too_large"
+    UNSUPPORTED_AVATAR_FORMAT = "unsupported_avatar_format"
     NO_CURRENT_BOOK = "no_current_book"
     BOOK_NOT_FOUND = "book_not_found"
     BOOK_ID_CONFLICT = "book_id_conflict"

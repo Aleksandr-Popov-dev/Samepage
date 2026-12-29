@@ -11,6 +11,8 @@ from app.schemas.common import ErrorDetail, ErrorResponse
 logger = logging.getLogger(__name__)
 
 DOMAIN_ERRORS = {
+    ErrorCode.AVATAR_TOO_LARGE: (422, "Файл больше 5 МБ"),
+    ErrorCode.UNSUPPORTED_AVATAR_FORMAT: (422, "Поддерживаются JPEG, PNG и HEIC"),
     ErrorCode.NO_CURRENT_BOOK: (404, "Нет книги, которую вы сейчас читаете"),
     ErrorCode.BOOK_NOT_FOUND: (404, "Книга не найдена"),
     ErrorCode.BOOK_ID_CONFLICT: (409, "Книга с таким идентификатором уже существует"),

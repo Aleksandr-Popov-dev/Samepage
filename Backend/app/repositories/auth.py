@@ -86,3 +86,10 @@ class AuthRepository:
             )
             .values(revoked_at=now)
         )
+
+    async def lock_user(self, user_id: UUID) -> User:
+        query = (
+            select(User).where(User.id == user_id).with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return (await self.session.scalars(query)).one()

@@ -75,7 +75,7 @@ async def test_login_uses_settings_and_profile(
     assert result.user.full_name == user.full_name
     assert result.user.avatar_url == (
         f"{str(service.settings.media_base_url).rstrip('/')}/{user.avatar_path}"
-        f"?v={int(user.updated_at.timestamp())}"
+        f"?v={user.updated_at.timestamp()}"
     )
     assert result.expires_in == 420
     claims = jwt.decode(
@@ -204,3 +204,20 @@ def test_profile_without_optional_details(service: AuthService) -> None:
         "id": user.id, "email": user.email, "username": "reader",
         "full_name": "", "avatar_url": None,
     }
+
+
+async def test_avatar_commit_failure(
+    service: AuthService, repository: MagicMock, tmp_path: Path
+) -> None:
+    user = User(id=uuid4(), email="a@b.co", username="abc", full_name="")
+    user.avatar_path = f"avatars/{user.id}.jpg"
+    path = tmp_path / user.avatar_path
+    path.parent.mkdir()
+    path.write_bytes(b"previous")
+    repository.lock_user.return_value = user
+    repository.session.begin.return_value.__aexit__.side_effect = RuntimeError("commit")
+    jpeg = b"\xff\xd8\xff\xda" + bytes(5242880 - 6) + b"\xff\xd9"
+    with pytest.raises(RuntimeError, match="commit"):
+        await service.replace_avatar(user, jpeg)
+    assert path.read_bytes() == b"previous"
+    assert list(tmp_path.iterdir()) == [path.parent]

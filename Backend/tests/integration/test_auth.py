@@ -1,9 +1,11 @@
+import base64
 import asyncio
 import hashlib
 import logging
 import secrets
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from uuid import UUID, uuid4
 
 import jwt
@@ -36,8 +38,8 @@ def migrate(settings: Settings) -> None:
 
 
 @pytest.fixture
-async def app(settings: Settings) -> AsyncIterator[FastAPI]:
-    application = create_app(settings)
+async def app(settings: Settings, tmp_path: Path) -> AsyncIterator[FastAPI]:
+    application = create_app(settings.model_copy(update={"media_root": tmp_path}))
 
     @application.get(PROTECTED)
     async def current_user(user: CurrentUser) -> UUID:
@@ -610,5 +612,54 @@ async def test_profile_reads_current_values(
     assert response.json() == {
         **profile,
         "full_name": "Анна",
-        "avatar_url": f"{base}/avatars/photo.jpg?v={int(changed.timestamp())}",
+        "avatar_url": f"{base}/avatars/photo.jpg?v={changed.timestamp()}",
     }
+
+
+async def test_edit_profile(
+    client: AsyncClient, account: dict[str, str], tmp_path: Path
+) -> None:
+    url = "/api/v1/users/me"
+    avatar = url + "/avatar"
+    assert (await client.patch(url, json={"full_name": ""})).status_code == 401
+    auth = (await client.post(REGISTER, json=account)).json()
+    client.headers["Authorization"] = "Bearer " + auth["access_token"]
+    for bad in [
+        {}, {"full_name": None}, {"full_name": "я" * 101},
+        {"full_name": "", "username": "abc"}, {"full_name": "", "email": "a@b.co"},
+    ]:
+        response = await client.patch(url, json=bad)
+        assert response.status_code == 422
+        assert response.json()["error"]["code"] == "validation_error"
+    for name in ["я" * 100, ""]:
+        response = await client.patch(url, json={"full_name": f" {name}  "})
+        assert response.json() == {**auth["user"], "full_name": name}
+
+    async def upload(data: bytes) -> Response:
+        return await client.put(avatar, files={"file": ("photo.jpg", data, "image/jpeg")})
+
+
+    png = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk"
+        "+A8AAQUBAScY42YAAAAASUVORK5CYII="
+    )
+    first = (await upload(png)).json()["avatar_url"]
+    assert f"/avatars/{auth['user']['id']}.png?v=" in first
+    second = (await upload(png)).json()["avatar_url"]
+    assert first != second
+    for data, code in [
+        (b"wrong", "unsupported_avatar_format"),
+        (bytes(5242881), "avatar_too_large"),
+    ]:
+        response = await upload(data)
+        assert response.status_code == 422
+        assert response.json()["error"]["code"] == code
+        assert (await client.get(url)).json()["avatar_url"] == second
+        assert (await client.get(second)).content == png
+    heic = b"\x00\x00\x00\x14ftypmif1\x00\x00\x00\x00heic"
+    new = (await upload(heic)).json()["avatar_url"]
+    client.headers.clear()
+    assert ".heic?v=" in new
+    assert (await client.get(new)).content == heic
+    assert (await client.get(first)).status_code == 404
+    assert len(list((tmp_path / "avatars").iterdir())) == 1

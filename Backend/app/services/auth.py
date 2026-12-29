@@ -1,3 +1,5 @@
+import asyncio
+import logging
 import secrets
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
@@ -10,11 +12,14 @@ from app.core.security import (
     hash_refresh_token,
     verify_password,
 )
+from app.domain.avatar import avatar_extension
 from app.domain.errors import DomainError, ErrorCode
 from app.models import RefreshToken, User
 from app.repositories.auth import AuthRepository
 from app.schemas.auth import AuthResponse, UserMe
+from app.services.avatar import AvatarFile
 
+logger = logging.getLogger(__name__)
 RETRY_WINDOW = timedelta(seconds=30)
 
 
@@ -151,7 +156,7 @@ class AuthService:
         avatar_url = None
         if user.avatar_path:
             base = str(self.settings.media_base_url).rstrip("/")
-            version = int(user.updated_at.timestamp())
+            version = user.updated_at.timestamp()
             avatar_url = f"{base}/{user.avatar_path}?v={version}"
         return UserMe(
             id=user.id,
@@ -160,3 +165,43 @@ class AuthService:
             full_name=user.full_name,
             avatar_url=avatar_url,
         )
+
+    async def update_name(self, user: User, name: str) -> UserMe:
+        async with self.repository.session.begin():
+            user = await self.repository.lock_user(user.id)
+            user.full_name = name
+            user.updated_at = datetime.now(UTC)
+            return self.profile(user)
+
+    async def replace_avatar(self, user: User, data: bytes) -> UserMe:
+        extension = avatar_extension(data)
+        root = self.settings.media_root
+        path = f"avatars/{user.id}.{extension}"
+        file = AvatarFile(root, path)
+        installed = False
+        try:
+            async with self.repository.session.begin():
+                user = await self.repository.lock_user(user.id)
+                previous = user.avatar_path
+                user.avatar_path = path
+                user.updated_at = datetime.now(UTC)
+                await asyncio.to_thread(file.install, data)
+                installed = True
+                result = self.profile(user)
+        except BaseException:
+            if installed:
+                await asyncio.to_thread(file.rollback)
+            raise
+
+        try:
+            await asyncio.to_thread(file.backup.unlink, missing_ok=True)
+            if previous and previous != path:
+                # Параллельная загрузка могла вернуть прежнее расширение.
+                async with self.repository.session.begin():
+                    current = await self.repository.lock_user(user.id)
+                    if current.avatar_path != previous:
+                        old = root / previous
+                        await asyncio.to_thread(old.unlink, missing_ok=True)
+        except OSError:
+            logger.warning("Не удалось удалить прежний файл аватара")
+        return result

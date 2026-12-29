@@ -52,3 +52,9 @@ class AuthResponse(ApiModel):
     token_type: Literal["bearer"] = "bearer"
     expires_in: int
     user: UserMe
+
+
+class UpdateProfile(ApiModel):
+    full_name: Annotated[
+        str, StringConstraints(strip_whitespace=True, max_length=100, pattern=r"^[^\x00]*$")
+    ]
