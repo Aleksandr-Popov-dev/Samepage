@@ -27,7 +27,9 @@ nonisolated struct EpubParserService: Sendable {
     // MARK: - EPUB
 
     private func book(from archive: EpubArchive) throws -> Book {
-        guard try archive.read("mimetype") == Data("application/epub+zip".utf8) else {
+        let mimeType = try archive.read("mimetype")
+        guard String(data: mimeType, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                == "application/epub+zip" else {
             throw BookImportError.unsupportedFormat
         }
         try checkProtection(in: archive)

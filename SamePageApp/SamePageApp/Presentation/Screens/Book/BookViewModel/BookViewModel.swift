@@ -10,6 +10,18 @@ final class BookViewModel: ObservableObject {
     @Published private(set) var pagination: BookPagination?
     @Published private(set) var isPaginating = false
     @Published private(set) var errorMessage: String?
+    @Published private(set) var status: BookStatus?
+
+    var state: BookScreenState {
+        if isImporting || isPaginating { return .loading }
+        if let errorMessage { return .error(message: errorMessage, canReturn: pagination != nil) }
+        guard let pagination else { return book == nil ? .empty : .loading }
+        let position = pagination.position
+        return .reading(
+            page: pagination.currentPage,
+            counter: "\(position.currentPage + 1) / \(position.totalPages)"
+        )
+    }
 
     // MARK: - Dependencies
 
@@ -27,6 +39,39 @@ final class BookViewModel: ObservableObject {
 
     // MARK: - Public Methods
 
+    func handleSelection(_ result: Result<URL, Error>) async {
+        guard state.allowsSelection else { return }
+        switch result {
+        case .success(let url):
+            await openFile(url)
+        case .failure(let error):
+            guard (error is CancellationError) == false,
+                  (error as? CocoaError)?.code != .userCancelled else { return }
+            errorMessage = message(for: .accessDenied)
+        }
+    }
+
+    func returnToBook() {
+        guard case .error(_, true) = state else { return }
+        errorMessage = nil
+    }
+
+    func tapPage(at x: CGFloat) {
+        guard case .reading(let page, _) = state, var layout = pagination else { return }
+        let width = page.style.size.width
+        guard (0...width).contains(x) else { return }
+        if x < width / 3 {
+            layout.turnPage(forward: false)
+        } else if x >= 2 * width / 3 {
+            layout.turnPage(forward: true)
+        } else {
+            return
+        }
+        guard layout.position != pagination?.position else { return }
+        pagination = layout
+        if layout.isLastPage { status = .finished }
+    }
+
     func openFile(_ url: URL) async {
         guard isImporting == false else { return }
         isImporting = true
@@ -36,6 +81,7 @@ final class BookViewModel: ObservableObject {
             try Task.checkCancellation()
             paginationTask?.cancel()
             pagination = nil
+            status = nil
             book = imported
             errorMessage = nil
         } catch is CancellationError {
@@ -71,7 +117,11 @@ final class BookViewModel: ObservableObject {
         isPaginating = false
         guard Task.isCancelled == false else { return }
         switch result {
-        case .success(let layout): pagination = layout
+        case .success(let layout):
+            pagination = layout
+            if status == nil, let layout {
+                status = layout.isLastPage ? .finished : .reading
+            }
         case .failure(is CancellationError): break
         case .failure: pagination = nil
         }
@@ -91,3 +141,13 @@ final class BookViewModel: ObservableObject {
         }
     }
 }
+
+#if DEBUG
+extension BookViewModel {
+    func configurePreview(loading: Bool, failed: Bool, layout: BookPagination?) {
+        isImporting = loading
+        errorMessage = failed ? message(for: .damagedArchive) : nil
+        pagination = layout
+    }
+}
+#endif

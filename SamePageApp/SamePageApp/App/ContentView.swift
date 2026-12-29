@@ -1,47 +1,43 @@
 import SwiftUI
 
 struct ContentView: View {
-    @StateObject private var viewModel: AuthViewModel
+    @StateObject private var book: BookViewModel
+    #if DEBUG
+    @StateObject private var auth: AuthViewModel
+    @State private var showsAccount = false
+    #endif
 
-    init(viewModel: AuthViewModel) {
-        _viewModel = StateObject(wrappedValue: viewModel)
+    init(dependencies: AppDependencies) {
+        _book = StateObject(wrappedValue: dependencies.makeBookViewModel())
+        #if DEBUG
+        _auth = StateObject(wrappedValue: dependencies.makeAuthViewModel())
+        #endif
     }
 
     var body: some View {
-        content.task { await viewModel.restoreSession() }
-    }
-
-    @ViewBuilder
-    private var content: some View {
-        if viewModel.isChecking {
-            ProgressView("Проверка входа…")
-        } else if let user = viewModel.session?.user {
-            VStack {
-                if user.fullName.isEmpty == false {
-                    Text(user.fullName).font(.title)
+        BookView(viewModel: book)
+            #if DEBUG
+            .overlay(alignment: .topTrailing) {
+                if book.state.allowsSelection {
+                    Button("Вход") { showsAccount = true }
+                        .buttonStyle(.bordered)
+                        .padding()
                 }
-                Text("@\(user.username)")
             }
-        } else {
-            AuthView(viewModel: viewModel)
-        }
+            .sheet(isPresented: $showsAccount) {
+                NavigationStack {
+                    AuthSessionView(viewModel: auth)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Закрыть", systemImage: "xmark") { showsAccount = false }
+                            }
+                        }
+                }
+            }
+            #endif
     }
 }
 
-#if DEBUG
-#Preview("Проверка входа") {
-    ContentView(viewModel: AuthPreview.checking.makeViewModel())
+#Preview("Книга") {
+    ContentView(dependencies: AppDependencies())
 }
-
-#Preview("Сессия истекла") {
-    ContentView(viewModel: AuthPreview.expired.makeViewModel())
-}
-
-#Preview("Вход") {
-    ContentView(viewModel: AuthPreview.login.makeViewModel())
-}
-
-#Preview("Пользователь") {
-    ContentView(viewModel: AuthPreview.signedIn.makeViewModel())
-}
-#endif

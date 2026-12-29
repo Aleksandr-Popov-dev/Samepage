@@ -40,7 +40,8 @@ nonisolated struct PaginationService: PaginationServiceProtocol {
         }
 
         try append(book.title, kind: .bookTitle)
-        for chapter in book.chapters {
+        for (index, chapter) in book.chapters.enumerated() {
+            if index > 0 { finishPage() }
             try append(chapter.title, kind: .chapterTitle)
             try append(chapter.text, kind: .body)
         }

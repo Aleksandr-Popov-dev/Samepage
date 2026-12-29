@@ -8,7 +8,7 @@ nonisolated struct EpubChapter {
     ]).union(headings)
 
     static func parse(_ data: Data, number: Int) throws -> Chapter? {
-        let reader = EpubXMLReader()
+        let reader = EpubXMLReader(lowercaseTags: true)
         var hasBody = false
         var ignoredDepth: Int?
         var headingDepth: Int?
@@ -62,6 +62,9 @@ nonisolated struct EpubChapter {
         finishLine()
         guard text.isEmpty == false else { return nil }
         let title = [heading, documentTitle].map(normalized).first { $0.isEmpty == false }
+        if let title, let newline = text.firstIndex(of: "\n"), text[..<newline] == title {
+            text.removeSubrange(...newline)
+        }
         return Chapter(id: number, title: title ?? "Глава \(number)", text: text)
     }
 

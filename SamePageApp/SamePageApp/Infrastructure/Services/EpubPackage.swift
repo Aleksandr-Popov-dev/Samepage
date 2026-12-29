@@ -13,7 +13,7 @@ nonisolated struct EpubPackage {
         var authors: [String] = []
         var language = ""
         var field = ""
-        var manifest: [String: (href: String, isImage: Bool)] = [:]
+        var manifest: [String: (href: String, mediaType: String?)] = [:]
         var spine: [String] = []
         var invalid = false
 
@@ -28,7 +28,9 @@ nonisolated struct EpubPackage {
                     invalid = true
                     return
                 }
-                manifest[id] = (href, attributes["media-type"]?.hasPrefix("image/") == true)
+                let mediaType = attributes["media-type"]?.prefix { $0 != ";" }
+                    .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                manifest[id] = (href, mediaType)
             case ("spine", "itemref"):
                 guard let id = attributes["idref"] else {
                     invalid = true
@@ -62,7 +64,8 @@ nonisolated struct EpubPackage {
             guard let item = manifest[id] else { throw BookImportError.invalidStructure }
             let document = try Self.resolve(item.href, relativeTo: path)
             guard archive.contains(document) else { throw BookImportError.invalidStructure }
-            return item.isImage ? nil : document
+            if let type = item.mediaType, type != "application/xhtml+xml", type != "text/html" { return nil }
+            return document
         }
     }
 

@@ -8,7 +8,7 @@ struct MyApp: App {
 
     init() {
         let dependencies = AppDependencies()
-        self.init { ContentView(viewModel: dependencies.makeAuthViewModel()) }
+        self.init { ContentView(dependencies: dependencies) }
     }
 
     init(makeContentView: @MainActor () -> ContentView) {

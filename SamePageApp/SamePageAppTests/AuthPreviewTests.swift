@@ -8,7 +8,7 @@ struct AuthPreviewTests {
     @Test
     func rendersAllPreviewStates() throws {
         for preview in AuthPreview.allCases {
-            let view = ContentView(viewModel: preview.makeViewModel())
+            let view = AuthSessionView(viewModel: preview.makeViewModel())
                 .frame(width: 402, height: 874)
             let renderer = ImageRenderer(content: view)
             let image = try #require(renderer.cgImage)

@@ -10,7 +10,7 @@ struct BookPageView: View {
                 graphics.translateBy(x: 0, y: size.height)
                 graphics.scaleBy(x: 1, y: -1)
                 graphics.textMatrix = .identity
-                graphics.setFillColor(red: 230 / 255, green: 225 / 255, blue: 217 / 255, alpha: 1)
+                graphics.setFillColor(gray: 1, alpha: 1)
                 for line in page.lines {
                     let text = page.style.attributedText(line.text, kind: line.kind)
                     graphics.textPosition = CGPoint(x: line.baseline.x, y: size.height - line.baseline.y)

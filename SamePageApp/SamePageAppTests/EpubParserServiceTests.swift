@@ -40,6 +40,35 @@ struct EpubParserServiceTests {
     }
 
     @Test
+    func decodesNamedEntitiesWithoutRewritingLiteralText() async throws {
+        var fixture = EpubFixture()
+        fixture.files["mimetype"] = "application/epub+zip\r\n"
+        fixture.files["OPS/b.xhtml"] = """
+        <HTML><HEAD><TITLE>&laquo;Река&raquo;</TITLE></HEAD><BODY>
+        <P>«Река»</P><P>Утро &mdash; туман&hellip; &amp; &#x2116; &frac12;</P>
+        <P><![CDATA[&laquo;]]> &amp;mdash;</P></BODY></HTML>
+        """
+        let book = try await parse(fixture)
+        #expect(book.chapters.last == Chapter(
+            id: 2, title: "«Река»", text: "Утро — туман… & № ½\n&laquo; &mdash;"
+        ))
+    }
+
+    @Test
+    func keepsFirstSentenceAndSkipsNonTextResources() async throws {
+        var fixture = EpubFixture()
+        let package = try #require(fixture.files["OPS/package.opf"])
+        fixture.files["OPS/package.opf"] = package.replacingOccurrences(
+            of: "cover.xhtml\" media-type=\"application/xhtml+xml", with: "cover.xhtml\" media-type=\"audio/mpeg"
+        )
+        fixture.files["OPS/cover.xhtml"] = "audio"
+        fixture.files["OPS/b.xhtml"] = "<html><head><title>Река</title></head><body><p>Река течёт.</p></body></html>"
+        let book = try await parse(fixture)
+        #expect(book.chapters.count == 2)
+        #expect(book.chapters.last?.text == "Река течёт.")
+    }
+
+    @Test
     func suppliesFallbacksAndHandlesLongMetadata() async throws {
         var fixture = EpubFixture()
         let opf = try #require(fixture.files["OPS/package.opf"])

@@ -24,9 +24,20 @@ struct PaginationServiceTests {
         #expect(page.style == style)
         #expect(page.lines.map(\.kind) == [.bookTitle, .chapterTitle, .body, .body])
         #expect(page.lines.map(\.text) == ["Книга", "Первая глава", "Один.\n", "Два."])
-        #expect(style.textBounds == CGRect(x: 24, y: 12, width: 354, height: 710))
+        #expect(style.textBounds == CGRect(x: 24, y: 12, width: 354, height: 744))
+        #expect(style.textBounds.maxY + style.footerHeight == style.size.height)
         for line in page.lines {
             let text = style.attributedText(line.text, kind: line.kind)
+            let system = try #require(CTFontCreateUIFontForLanguage(
+                line.kind == .chapterTitle ? .emphasizedSystem : .system, style.fontSize(for: line.kind), nil
+            ))
+            if line.kind == .chapterTitle {
+                #expect(CTFontGetSize(system) == 26)
+                #expect(CTFontGetSymbolicTraits(system).contains(.traitBold))
+            }
+            let key = NSAttributedString.Key(kCTFontAttributeName as String)
+            let font = try #require(text.attribute(key, at: 0, effectiveRange: nil))
+            #expect(CFEqual(font as CFTypeRef, system))
             let measured = CTLineCreateWithAttributedString(text)
             let width = CTLineGetTypographicBounds(measured, nil, nil, nil)
             if line.kind == .body {
@@ -37,6 +48,20 @@ struct PaginationServiceTests {
         }
         let tiny = try await service.paginate(book("Текст"), style: PageStyle(size: .zero))
         #expect(tiny.isEmpty)
+    }
+
+    @Test
+    func wrapsLongChapterTitleWithinMargins() async throws {
+        let title = "Глава первая, в которой путешественники отправляются в путь"
+        let book = Book(
+            id: UUID(), title: "Книга", author: "", language: "ru", formatVersion: 1,
+            chapters: [Chapter(id: 1, title: title, text: "Утро.")]
+        )
+        let pages = try await service.paginate(book, style: style)
+        let lines = pages.flatMap(\.lines).filter { $0.kind == .chapterTitle }
+        #expect(lines.count > 1)
+        #expect(lines.map(\.text).joined() == title)
+        #expect(lines.allSatisfy { $0.baseline.x >= style.textBounds.minX })
     }
 
     @Test
@@ -56,6 +81,8 @@ struct PaginationServiceTests {
         let lines = pages.flatMap(\.lines)
         let titles = lines.filter { $0.kind != .body }.map(\.text)
         #expect(titles == ["Рассказ", "Утро", "Вечер"])
+        #expect(pages.contains { $0.lines.first?.text == "Вечер" })
+        #expect(pages.allSatisfy { $0.lines.isEmpty == false })
         let body = lines.filter { $0.kind == .body }.map(\.text)
         #expect(body.joined().utf8.elementsEqual((first + second).utf8))
         #expect(body.reduce(0) { $0 + $1.count } == first.count + second.count)
