@@ -140,19 +140,23 @@ class AuthService:
         )
         if previous is not None:
             previous.replaced_by_id = token_id
-        avatar_url = None
-        if user.avatar_path:
-            base = str(self.settings.media_base_url).rstrip("/")
-            avatar_url = f"{base}/{user.avatar_path}"
         return AuthResponse(
             access_token=access,
             refresh_token=refresh,
             expires_in=expires_in,
-            user=UserMe(
-                id=user.id,
-                email=user.email,
-                username=user.username,
-                full_name=user.full_name,
-                avatar_url=avatar_url,
-            ),
+            user=self.profile(user),
+        )
+
+    def profile(self, user: User) -> UserMe:
+        avatar_url = None
+        if user.avatar_path:
+            base = str(self.settings.media_base_url).rstrip("/")
+            version = int(user.updated_at.timestamp())
+            avatar_url = f"{base}/{user.avatar_path}?v={version}"
+        return UserMe(
+            id=user.id,
+            email=user.email,
+            username=user.username,
+            full_name=user.full_name,
+            avatar_url=avatar_url,
         )

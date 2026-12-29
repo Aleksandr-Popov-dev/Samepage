@@ -582,3 +582,33 @@ async def test_failed_rotation_rolls_back(
         )
         assert family.all() == [original.id]
     await rotate(client, refresh_token)
+
+
+async def test_profile_reads_current_values(
+    app: FastAPI, client: AsyncClient, account: dict[str, str]
+) -> None:
+    url = "/api/v1/users/me"
+    assert (await client.get(url)).status_code == 401
+    client.headers.clear()
+    missing = await client.get(url)
+    assert missing.status_code == 401
+    assert missing.headers["www-authenticate"] == "Bearer"
+    auth = (await client.post(REGISTER, json=account)).json()
+    client.headers["Authorization"] = "Bearer " + auth["access_token"]
+    profile = (await client.get(url)).json()
+    assert profile == auth["user"]
+    assert profile["full_name"] == "" and profile["avatar_url"] is None
+    changed = datetime(2026, 12, 1, tzinfo=UTC)
+    async with app.state.session_factory.begin() as session:
+        user = await session.get(User, UUID(profile["id"]))
+        user.full_name = "Анна"
+        user.avatar_path = "avatars/photo.jpg"
+        user.updated_at = changed
+    base = str(app.state.settings.media_base_url).rstrip("/")
+    response = await client.get(url)
+    assert response.status_code == 200
+    assert response.json() == {
+        **profile,
+        "full_name": "Анна",
+        "avatar_url": f"{base}/avatars/photo.jpg?v={int(changed.timestamp())}",
+    }

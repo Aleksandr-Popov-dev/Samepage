@@ -65,6 +65,7 @@ async def test_login_uses_settings_and_profile(
         password_hash=PasswordHasher().hash(password),
         full_name="Иван",
         avatar_path="avatars/photo.jpg",
+        updated_at=datetime.now(UTC),
     )
     repository.by_email.return_value = user
     start = datetime.now(UTC)
@@ -74,6 +75,7 @@ async def test_login_uses_settings_and_profile(
     assert result.user.full_name == user.full_name
     assert result.user.avatar_url == (
         f"{str(service.settings.media_base_url).rstrip('/')}/{user.avatar_path}"
+        f"?v={int(user.updated_at.timestamp())}"
     )
     assert result.expires_in == 420
     claims = jwt.decode(
@@ -194,3 +196,11 @@ async def test_access_requires_all_claims(
         await service.current_user(token)
     assert error.value.code == ErrorCode.INVALID_TOKEN
     repository.by_id.assert_not_awaited()
+
+
+def test_profile_without_optional_details(service: AuthService) -> None:
+    user = User(id=uuid4(), email="a@example.org", username="reader", full_name="")
+    assert service.profile(user).model_dump() == {
+        "id": user.id, "email": user.email, "username": "reader",
+        "full_name": "", "avatar_url": None,
+    }
