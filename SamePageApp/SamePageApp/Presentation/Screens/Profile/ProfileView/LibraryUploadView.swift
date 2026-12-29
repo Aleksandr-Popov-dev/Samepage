@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 struct LibraryUploadView: View {
     @EnvironmentObject private var uploads: LibraryUploadViewModel
+    @EnvironmentObject private var folder: FolderUploadViewModel
     @State private var choosing = false
     let showsResult: Bool
 
@@ -17,7 +18,7 @@ struct LibraryUploadView: View {
             Button("Выгрузить книгу", systemImage: "square.and.arrow.up") { choosing = true }
                 .labelStyle(.iconOnly)
                 .tint(.orange)
-                .disabled(uploads.busy)
+                .disabled(uploads.busy || folder.running)
                 .fileImporter(isPresented: $choosing, allowedContentTypes: [.epub]) { result in
                     Task { await uploads.select(result) }
                 }
@@ -31,7 +32,9 @@ struct LibraryUploadView: View {
         return VStack {
             LibraryUploadView(showsResult: false)
             LibraryUploadView(showsResult: true)
-        }.environmentObject(model)
+        }
+        .environmentObject(model)
+        .environmentObject(AppDependencies().makeFolderUploadViewModel())
     }
     #endif
 }

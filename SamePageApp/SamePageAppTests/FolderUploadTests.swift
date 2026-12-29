@@ -8,8 +8,14 @@ struct FolderUploadTests {
     private var bookmark: URL { root.appending(path: "saved") }
 
     private func model() -> FolderUploadViewModel {
-        let repo = FolderRepository(service: FolderService(bookmark: bookmark))
-        return FolderUploadViewModel(select: SelectFolderUseCase(repository: repo), find: FindBooksUseCase(repository: repo))
+        let repo = FolderRepository(
+            service: FolderService(bookmark: bookmark), books: BookRepository(parser: EpubParserService())
+        )
+        let upload = UploadLibraryBookUseCase(repository: BookTestStorage.guestUpload(BookTestStorage.repository()).repository)
+        return FolderUploadViewModel(
+            select: SelectFolderUseCase(repository: repo), find: FindBooksUseCase(repository: repo),
+            queue: UploadFolderUseCase(repository: repo, upload: upload)
+        )
     }
 
     @Test
@@ -43,7 +49,7 @@ struct FolderUploadTests {
         await restored.start()
         #expect(restored.files.map(\.lastPathComponent) == ["a.epub", "z.EPUB", "b.epub"])
         await restored.selected(.success([empty]))
-        #expect(restored.files.isEmpty && restored.message == nil)
+        #expect(restored.summary?.found == 3)
         await restored.start()
         #expect(restored.message == "Книги не найдены")
         try FileManager.default.removeItem(at: empty)

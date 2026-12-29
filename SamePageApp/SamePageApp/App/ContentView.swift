@@ -18,7 +18,10 @@ struct ContentView: View {
         MainView(viewModel: main, book: book, auth: auth)
             .environmentObject(uploads)
             .environmentObject(folder)
-            .onChange(of: auth.session?.user.id) { uploads.clear() }
+            .onChange(of: auth.session?.user.id) {
+                uploads.clear()
+                folder.resetSession()
+            }
             .task { await auth.restoreSession() }
             .task(id: auth.session?.user.id) { await auth.refreshProfile() }
             .task { await book.observeConnectivity() }

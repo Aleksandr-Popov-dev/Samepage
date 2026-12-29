@@ -11,14 +11,23 @@ final class FolderUploadViewModel: ObservableObject {
     @Published private(set) var files: [URL] = []
     @Published private(set) var message: String?
 
+    @Published private(set) var states: [UploadFileState] = []
+    @Published private(set) var summary: UploadSummary?
+    @Published private(set) var running = false
+    @Published private(set) var addedCount = 0
+
     // MARK: - Dependencies
 
     private let select: SelectFolderUseCase
     private let find: FindBooksUseCase
 
+    private let queue: UploadFolderUseCase
+    private var work: Task<Void, Never>?
+
     // MARK: - Init
 
-    init(select: SelectFolderUseCase, find: FindBooksUseCase) {
+    init(select: SelectFolderUseCase, find: FindBooksUseCase, queue: UploadFolderUseCase) {
+        self.queue = queue
         self.select = select
         self.find = find
     }
@@ -50,7 +59,6 @@ final class FolderUploadViewModel: ObservableObject {
             guard let url = try result.get().first else { return }
             folder = try await select.execute(url)
             message = nil
-            files = []
         } catch CocoaError.userCancelled {
             return
         } catch {
@@ -61,14 +69,54 @@ final class FolderUploadViewModel: ObservableObject {
     func start() async {
         guard let folder, busy == false else { return }
         busy = true
+        running = true
+        clearResult()
+        let session = queue.sessionID
+        let task = Task { await run(folder, session: session) }
+        work = task
+        await task.value
+        work = nil
+        running = false
+        busy = false
+    }
+
+    func cancel() {
+        work?.cancel()
+    }
+
+    func resetSession() {
+        cancel()
+        clearResult()
+        addedCount = 0
+    }
+
+    // MARK: - Private Methods
+
+    private func clearResult() {
         files = []
+        states = []
+        summary = nil
         message = nil
-        defer { busy = false }
+    }
+
+    private func run(_ folder: UploadFolder, session: UUID) async {
         do {
-            files = try await find.execute(in: folder)
-            if files.isEmpty { message = "Книги не найдены" }
+            let found = try await find.execute(in: folder)
+            guard queue.sessionID == session else { return }
+            files = found
+            states = Array(repeating: .waiting, count: found.count)
+            summary = UploadSummary(found: found.count)
+            if found.isEmpty { message = "Книги не найдены"; return }
+            try await queue.execute(files: found, folder: folder, session: session) { [weak self] index, state in
+                guard let self, self.states.indices.contains(index) else { return }
+                self.states[index] = state
+                self.summary?.record(state)
+                if state == .added { self.addedCount += 1 }
+            }
+        } catch is CancellationError {
+            if summary == nil && queue.sessionID == session { summary = UploadSummary(found: 0) }
         } catch {
-            message = "Не удалось получить доступ к файлу."
+            if queue.sessionID == session { message = "Не удалось получить доступ к файлу." }
         }
     }
 

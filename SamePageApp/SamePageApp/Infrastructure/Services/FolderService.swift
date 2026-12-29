@@ -29,27 +29,48 @@ actor FolderService {
         }
     }
 
+    func downloadIfNeeded(_ url: URL) throws {
+        try Task.checkCancellation()
+        do {
+            let values = try url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey])
+            if values.ubiquitousItemDownloadingStatus == .notDownloaded {
+                // Координатор чтения в парсере дождётся локальной копии.
+                try FileManager.default.startDownloadingUbiquitousItem(at: url)
+            }
+        } catch {
+            throw BookImportError.accessDenied
+        }
+    }
+
     func files(in root: URL) throws -> [URL] {
         try access(root) { _ in
             let keys: Set<URLResourceKey> = [
                 .isRegularFileKey, .isSymbolicLinkKey, .ubiquitousItemDownloadingStatusKey
             ]
             var failure: Error?
+            var inaccessible: [URL] = []
             guard let entries = FileManager.default.enumerator(
                 at: root, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles],
-                errorHandler: { _, error in failure = error; return false }
+                errorHandler: { url, error in
+                    guard url != root else { failure = error; return false }
+                    inaccessible.append(url)
+                    return true
+                }
             ) else { throw BookImportError.accessDenied }
             var result: [URL] = []
             for case let file as URL in entries {
                 try Task.checkCancellation()
-                let values = try file.resourceValues(forKeys: keys)
+                guard let values = try? file.resourceValues(forKeys: keys) else {
+                    inaccessible.append(file)
+                    continue
+                }
                 guard values.isSymbolicLink != true else { continue }
                 if values.isRegularFile == true || values.ubiquitousItemDownloadingStatus == .notDownloaded {
                     result.append(file)
                 }
             }
             if let failure { throw failure }
-            return result
+            return Array(Set(result + inaccessible))
         }
     }
 

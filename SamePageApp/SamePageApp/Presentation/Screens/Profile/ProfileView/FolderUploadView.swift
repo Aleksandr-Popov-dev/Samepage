@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 struct FolderUploadView: View {
     @EnvironmentObject private var model: FolderUploadViewModel
+    @EnvironmentObject private var single: LibraryUploadViewModel
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -13,19 +14,25 @@ struct FolderUploadView: View {
                         Label(folder.location, systemImage: "folder").foregroundStyle(.secondary)
                         Text(folder.url.lastPathComponent).font(.headline)
                     }
-                    if model.busy {
+                    if model.running {
+                        Button("Отменить", role: .cancel) { model.cancel() }
+                    } else if model.busy {
                         ProgressView("Загрузка…")
                     } else {
                         HStack {
                             if model.folder != nil {
                                 Button("Выгрузить") { Task { await model.start() } }
-                                    .buttonStyle(.borderedProminent).tint(.orange)
+                                    .buttonStyle(.borderedProminent).tint(.orange).disabled(single.busy)
                             }
                             Button("Сменить папку") { model.choose(true) }.buttonStyle(.bordered)
                         }
                     }
                     if let message = model.message { Text(message) }
-                    ForEach(model.files, id: \.self) { Text($0.lastPathComponent) }
+                    if let summary = model.summary {
+                        UploadQueueView(summary: summary, running: model.running, files: model.files, states: model.states)
+                    } else if model.running {
+                        ProgressView("Загрузка…")
+                    }
                 }
                 .padding()
             }
@@ -52,6 +59,7 @@ struct FolderUploadView: View {
         let model = AppDependencies().makeFolderUploadViewModel()
         model.configurePreview(busy: busy, message: message)
         return FolderUploadView().environmentObject(model)
+            .environmentObject(AppDependencies().makeLibraryUploadViewModel())
     }
     #endif
 }
