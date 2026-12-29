@@ -24,6 +24,7 @@ final class AuthViewModel: ObservableObject {
     private let register: RegisterUseCase
 
     private let refresh: RefreshProfileUseCase
+    let saveProfile: SaveProfileUseCase
     private let logout: LogoutUseCase
     private var signingOut = false
 
@@ -31,8 +32,9 @@ final class AuthViewModel: ObservableObject {
 
     init(
         restore: RestoreSessionUseCase, login: LoginUseCase, register: RegisterUseCase,
-        refresh: RefreshProfileUseCase, logout: LogoutUseCase
+        refresh: RefreshProfileUseCase, logout: LogoutUseCase, saveProfile: SaveProfileUseCase
     ) {
+        self.saveProfile = saveProfile
         self.refresh = refresh
         self.logout = logout
         self.restore = restore

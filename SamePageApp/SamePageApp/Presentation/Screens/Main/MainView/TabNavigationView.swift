@@ -13,7 +13,11 @@ struct TabNavigationView: View {
                 }
         }
         .sheet(item: Binding(get: { viewModel.sheet }, set: viewModel.present)) { window in
-            AccountSheetView(window: window, viewModel: viewModel)
+            if window == .edit, let user = auth.session?.user {
+                EditProfileView(user: user, save: auth.saveProfile)
+            } else {
+                AccountSheetView(window: window, viewModel: viewModel)
+            }
         }
         .alert("Удалить из друзей?", isPresented: Binding(
             get: { viewModel.confirmsFriendRemoval }, set: viewModel.confirmFriendRemoval

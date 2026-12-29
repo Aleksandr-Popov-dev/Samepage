@@ -6,6 +6,7 @@ final class SessionService {
     private let refresh: (APIClient, String) async throws -> AuthSession
     private var current: AuthSession?
     private(set) var sessionID = UUID()
+    private(set) var profileRevision = UUID()
     private var loaded = false
     private var pending: Task<AuthSession, Error>?
     private var onChange: ((AuthSession?) -> Void)?
@@ -46,6 +47,7 @@ final class SessionService {
         try Task.checkCancellation()
         guard self.sessionID == sessionID, var session = current else { throw CancellationError() }
         guard user.id == session.user.id else { throw APIError.invalidResponse }
+        profileRevision = UUID()
         session.user = user
         try await storage.save(session)
         guard self.sessionID == sessionID, current?.refreshToken == session.refreshToken else {

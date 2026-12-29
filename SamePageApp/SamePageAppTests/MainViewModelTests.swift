@@ -33,7 +33,8 @@ struct MainViewModelTests {
             login: LoginUseCase(repository: repo),
             register: RegisterUseCase(repository: repo),
             refresh: RefreshProfileUseCase(repository: repo),
-            logout: LogoutUseCase(repository: repo)
+            logout: LogoutUseCase(repository: repo),
+            saveProfile: SaveProfileUseCase(repository: repo)
         )
         let main = MainViewModel()
         main.select(.friends)

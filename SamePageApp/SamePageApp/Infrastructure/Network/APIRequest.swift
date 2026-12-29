@@ -5,6 +5,7 @@ struct APIRequest {
     let path: String
     var query: [URLQueryItem] = []
     var headers: [String: String] = [:]
+    var multipart: Data?
     var body: (any Encodable & Sendable)?
     var expectedStatuses: Set<Int> = [200]
     var userID: UUID?

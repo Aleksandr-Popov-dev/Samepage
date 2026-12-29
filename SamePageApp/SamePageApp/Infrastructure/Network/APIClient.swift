@@ -53,7 +53,9 @@ final class APIClient {
         var request = URLRequest(url: url)
         request.httpMethod = input.method.rawValue
         request.allHTTPHeaderFields = input.headers
-        if let body = input.body {
+        if let multipart = input.multipart {
+            request.httpBody = multipart
+        } else if let body = input.body {
             request.httpBody = try await Self.encode(body)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }

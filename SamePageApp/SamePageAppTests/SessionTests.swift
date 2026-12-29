@@ -137,7 +137,8 @@ struct SessionTests {
             login: LoginUseCase(repository: repository),
             register: RegisterUseCase(repository: repository),
             refresh: RefreshProfileUseCase(repository: repository),
-            logout: LogoutUseCase(repository: repository)
+            logout: LogoutUseCase(repository: repository),
+            saveProfile: SaveProfileUseCase(repository: repository)
         )
         await model.restoreSession()
         #expect(model.session == original)

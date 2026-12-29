@@ -16,6 +16,10 @@ final class AuthRepositoryStub: AuthRepositoryProtocol {
         onChange?(storedSession)
     }
 
+    func saveProfile(user: UserMe, name: String, avatar: Data?) async throws {
+        try await onRequest()
+    }
+
     func logout() async throws {
         storedSession = nil
         onChange?(nil)
