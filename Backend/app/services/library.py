@@ -2,13 +2,14 @@ from uuid import UUID
 
 from app.domain.book_status import BookStatus
 from app.domain.dedup import make_dedup_key
-from app.domain.errors import DomainError, ErrorCode
+from app.domain.errors import DomainError, ErrorCode, LibraryBookNotFound
 from app.models import Book, BookContent, UserBook
 from app.repositories.library import LibraryRepository
 from app.schemas.library import (
     BookContentResponse,
     LibraryItem,
     LibraryUpload,
+    ProgressUpdate,
     UploadResult,
 )
 
@@ -94,3 +95,16 @@ class LibraryService:
             progress=entry.progress,
             updated_at=entry.updated_at,
         )
+
+    async def update_progress(
+        self, user_id: UUID, book_id: UUID, body: ProgressUpdate
+    ) -> LibraryItem:
+        async with self.repository.session.begin():
+            result = await self.repository.entry_for_update(user_id, book_id)
+            if result is None:
+                raise LibraryBookNotFound()
+            book, entry = result
+            entry.status = body.status
+            entry.progress = 1.0 if body.status == BookStatus.FINISHED else body.progress
+            entry.updated_at = body.updated_at
+            return self._item(book, entry)

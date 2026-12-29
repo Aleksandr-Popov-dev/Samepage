@@ -110,3 +110,15 @@ class LibraryRepository:
             self.session.add(content)
         self.session.add(entry)
         await self.session.flush()
+
+    async def entry_for_update(
+        self, user_id: UUID, book_id: UUID
+    ) -> tuple[Book, UserBook] | None:
+        query = (
+            select(Book, UserBook)
+            .join(UserBook, UserBook.book_id == Book.id)
+            .where(UserBook.user_id == user_id, UserBook.book_id == book_id)
+            .with_for_update(of=UserBook)
+        )
+        row = (await self.session.execute(query)).one_or_none()
+        return (row.Book, row.UserBook) if row else None

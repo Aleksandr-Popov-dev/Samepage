@@ -1,4 +1,5 @@
 from collections.abc import Awaitable, Callable
+from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.routing import APIRoute
@@ -7,7 +8,7 @@ from starlette.types import Message
 from app.api.dependencies.auth import CurrentUser
 from app.api.dependencies.library import Library
 from app.schemas.common import ErrorResponse
-from app.schemas.library import LibraryItem, LibraryUpload, UploadResult
+from app.schemas.library import LibraryItem, LibraryUpload, ProgressUpdate, UploadResult
 
 
 class BookUploadRoute(APIRoute):
@@ -72,3 +73,13 @@ async def upload(
     if result.duplicate:
         response.status_code = 200
     return result
+
+
+@router.put(
+    "/me/library/{book_id}/progress",
+    responses={code: {"model": ErrorResponse} for code in (401, 404, 422)},
+)
+async def update_progress(
+    book_id: UUID, body: ProgressUpdate, user: CurrentUser, service: Library
+) -> LibraryItem:
+    return await service.update_progress(user.id, book_id, body)

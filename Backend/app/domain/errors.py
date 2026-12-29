@@ -18,3 +18,8 @@ class DomainError(Exception):
     def __init__(self, code: ErrorCode) -> None:
         self.code = code
         super().__init__(code.value)
+
+
+class LibraryBookNotFound(DomainError):
+    def __init__(self) -> None:
+        super().__init__(ErrorCode.BOOK_NOT_FOUND)

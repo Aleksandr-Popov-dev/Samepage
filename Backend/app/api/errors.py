@@ -5,7 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
-from app.domain.errors import DomainError, ErrorCode
+from app.domain.errors import DomainError, ErrorCode, LibraryBookNotFound
 from app.schemas.common import ErrorDetail, ErrorResponse
 
 logger = logging.getLogger(__name__)
@@ -46,6 +46,8 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(DomainError)
     async def domain_error(request: Request, exc: DomainError) -> JSONResponse:
         status, message = DOMAIN_ERRORS[exc.code]
+        if isinstance(exc, LibraryBookNotFound):
+            message = "Книга не найдена в вашей библиотеке"
         return error_response(status, exc.code.value, message)
 
     @app.exception_handler(RequestValidationError)

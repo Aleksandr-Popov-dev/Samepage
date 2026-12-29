@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import Field, StrictInt
@@ -45,3 +45,9 @@ class BookContentResponse(ApiModel):
     book_id: UUID
     format_version: int
     chapters: list[Chapter] = Field(repr=False)
+
+
+class ProgressUpdate(ApiModel):
+    progress: float = Field(strict=True, ge=0, le=1)
+    status: Literal["reading", "finished"]
+    updated_at: UTCDateTime

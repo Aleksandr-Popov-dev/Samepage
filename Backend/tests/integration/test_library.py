@@ -440,3 +440,53 @@ async def test_read_requires_session_and_uuid(client: AsyncClient) -> None:
         response = await client.get(path)
         assert response.status_code == 401
         assert response.headers["WWW-Authenticate"] == "Bearer"
+
+
+async def test_progress_last_write_and_access(
+    app: FastAPI, client: AsyncClient, users: tuple[UUID, UUID]
+) -> None:
+    item = (await client.post(URL, json=payload())).json()
+    book_id = item["book_id"]
+    path = f"{URL}/{book_id}/progress"
+    body = {"status": "reading", "progress": 0, "updated_at": "2026-01-02T10:00:00Z"}
+    for fraction in (0, 1, 0.37):
+        response = await client.put(path, json={**body, "progress": fraction})
+        assert response.status_code == 200
+        assert response.json()["progress"] == fraction
+    finished = await client.put(path, json={**body, "status": "finished"})
+    assert finished.json()["progress"] == 1
+    assert (await client.get(f"{URL}/current")).status_code == 404
+
+    body.update(progress=0.21, updated_at="2025-01-01T13:00:00+03:00")
+    response = await client.put(path, json=body)
+    item.pop("duplicate")
+    assert response.json() == {**item, **body, "updated_at": "2025-01-01T10:00:00Z"}
+    foreign = await client.put(
+        path, json={**body, "progress": 1}, headers=headers(app, users[1])
+    )
+    assert foreign.status_code == 404
+    assert foreign.json()["error"] == {
+        "code": "book_not_found",
+        "message": "Книга не найдена в вашей библиотеке",
+    }
+    assert (await client.get(f"{URL}/current")).json() == response.json()
+    async with app.state.session_factory.begin() as session:
+        await session.execute(delete(UserBook).where(UserBook.book_id == UUID(book_id)))
+    removed = await client.put(path, json=body)
+    assert removed.status_code == 404 and removed.json() == foreign.json()
+
+
+async def test_progress_validation(client: AsyncClient) -> None:
+    path = f"{URL}/{uuid4()}/progress"
+    body = {"status": "reading", "progress": 0, "updated_at": "2026-01-02T10:00:00Z"}
+    invalid = [{k: v for k, v in body.items() if k != key} for key in body]
+    invalid.extend({**body, "progress": p} for p in (-0.01, 1.01, True, "0.5"))
+    invalid.extend([
+        {**body, "status": "postponed"},
+        {**body, "extra": 0},
+        {**body, "updated_at": "2026-01-02T10:00:00"},
+    ])
+    for request in invalid:
+        assert (await client.put(path, json=request)).status_code == 422
+    client.headers.clear()
+    assert (await client.put(path, json=body)).status_code == 401
