@@ -14,6 +14,7 @@ final class AuthViewModel: ObservableObject {
     @Published private(set) var isLoading = false
     @Published private(set) var errorMessage: String?
     @Published private(set) var session: AuthSession?
+    @Published private(set) var signInCount = 0
 
     // MARK: - Dependencies
 
@@ -78,6 +79,7 @@ final class AuthViewModel: ObservableObject {
             } else {
                 session = try await login.execute(login: account, password: password)
             }
+            signInCount += 1
             password = ""
         } catch {
             errorMessage = message(for: error)

@@ -27,7 +27,7 @@ struct BookDownloadTests {
             restoreBook: RestoreCurrentBookUseCase(repository: local, library: library),
             saveBook: SaveCurrentBookUseCase(repository: local),
             savePosition: SaveReadingPositionUseCase(repository: local),
-            uploadBook: BookTestStorage.guestUpload(local)
+            uploadBook: UploadCurrentBookUseCase(repository: library)
         )
         return (model, storage)
     }
@@ -74,7 +74,8 @@ struct BookDownloadTests {
         let source = try #require(loaded)
         #expect(source.id == serverID && source.serverBookID == serverID)
         #expect(source.userID == account.user.id && source.isUntouchedImport == false)
-        let (offline, _) = try model(sessions) { _ in
+        let guest = SessionService(storage: SessionStorageStub(), refresh: AuthRepository.refresh)
+        let (offline, _) = try model(guest) { _ in
             Issue.record("Локальная книга не требует запроса")
             throw APIError.offline
         }
@@ -138,6 +139,7 @@ struct BookDownloadTests {
         let gate = AsyncStream<Void>.makeStream()
         let (reader, storage) = try model(sessions) { request in
             if request.url?.lastPathComponent == "current" { return try reply(request, item) }
+            if request.httpMethod == "POST" { throw APIError.offline }
             started.continuation.finish()
             for await _ in gate.stream { break }
             return try reply(request, content())

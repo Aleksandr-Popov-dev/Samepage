@@ -11,6 +11,7 @@ struct BookUploadTests {
 
     private func model(
         sessions: SessionService,
+        events: [Bool] = [],
         transport: @escaping (URLRequest) async throws -> (Data, URLResponse)
     ) throws -> BookViewModel {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -27,7 +28,8 @@ struct BookUploadTests {
             restoreBook: RestoreCurrentBookUseCase(repository: local),
             saveBook: SaveCurrentBookUseCase(repository: local),
             savePosition: SaveReadingPositionUseCase(repository: local),
-            uploadBook: UploadCurrentBookUseCase(repository: library)
+            uploadBook: UploadCurrentBookUseCase(repository: library),
+            connectivity: ObserveConnectivityUseCase(service: NetworkMonitorStub(events: events))
         )
     }
 
@@ -158,5 +160,94 @@ struct BookUploadTests {
         #expect(oldTask.isCancelled && calls == 2)
         #expect(saved.id == model.book?.id && saved.serverBookID == newID)
         #expect(saved.isUntouchedImport)
+    }
+
+    @Test
+    func delayedPositionWaitsForUploadAndUsesLatestPage() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let sessions = SessionService(storage: SessionStorageStub(account), refresh: AuthRepository.refresh)
+        let serverID = UUID()
+        let gate = AsyncStream<Void>.makeStream()
+        defer { gate.continuation.finish() }
+        var requests: [URLRequest] = []
+        let reader = try model(sessions: sessions, events: [true, true]) { request in
+            requests.append(request)
+            if request.httpMethod == "POST" {
+                for await _ in gate.stream { break }
+            }
+            return try response(request, status: request.httpMethod == "PUT" ? 200 : 201, id: serverID)
+        }
+        let file = try EpubFixture().write()
+        defer { try? FileManager.default.removeItem(at: file) }
+        await reader.paginate(for: size)
+        await reader.openFile(file)
+        await reader.observeConnectivity()
+        #expect(reader.delayTask == nil)
+        reader.tapPage(at: 401)
+        try await Task.sleep(for: .milliseconds(150))
+        reader.tapPage(at: 0)
+        let start = ContinuousClock.now
+        await reader.delayTask?.value
+        #expect(start.duration(to: .now) >= .milliseconds(1950))
+        #expect(requests.map(\.httpMethod) == ["POST"])
+        gate.continuation.finish()
+        await reader.uploadTask?.value
+        await reader.uploadTask?.value
+        try #require(requests.count == 2)
+        let put = requests[1]
+        #expect(put.httpMethod == "PUT" && put.url?.path == "/api/v1/me/library/\(serverID)/progress")
+        let data = try #require(put.httpBody)
+        let body = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(body.count == 3 && body["status"] as? String == "finished")
+        #expect(body["progress"] as? Double == 1)
+        let date = try record().updatedAt.ISO8601Format(.init(includingFractionalSeconds: true))
+        #expect(body["updated_at"] as? String == date)
+    }
+
+    @Test
+    func loginRestartReconnectAndMissingEntry() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let sessions = SessionService(storage: SessionStorageStub(), refresh: AuthRepository.refresh)
+        var calls: [String] = []
+        let serverID = UUID()
+        func send(_ request: URLRequest) throws -> (Data, URLResponse) {
+            calls.append(try #require(request.httpMethod))
+            if request.httpMethod == "POST" { return try response(request, status: 201, id: serverID) }
+            if calls.count == 2 { throw URLError(.notConnectedToInternet) }
+            let (_, http) = try response(request, status: 404, id: serverID)
+            return (Data(#"{"error":{"code":"book_not_found","message":"Нет книги"}}"#.utf8), http)
+        }
+        let guest = try model(sessions: sessions, transport: send)
+        let file = try EpubFixture().write()
+        defer { try? FileManager.default.removeItem(at: file) }
+        await guest.paginate(for: size)
+        await guest.openFile(file)
+        await guest.uploadTask?.value
+        #expect(calls.isEmpty)
+        try await sessions.signIn(account)
+        await guest.didSignIn()
+        await guest.uploadTask?.value
+        let reader = try model(sessions: sessions, events: [false, false, true, true], transport: send)
+        await reader.paginate(for: size)
+        await reader.uploadTask?.value
+        await reader.paginate(for: CGSize(width: 780, height: 402))
+        try await Task.sleep(for: .milliseconds(2100))
+        #expect(calls == ["POST", "PUT"])
+        await reader.observeConnectivity()
+        #expect(calls.count == 2)
+        await reader.delayTask?.value
+        await reader.uploadTask?.value
+        #expect(calls == ["POST", "PUT", "PUT"])
+        #expect(reader.errorMessage == nil && reader.book != nil)
+        #expect(try record().serverBookID == serverID)
+        await reader.didSignIn()
+        await reader.uploadTask?.value
+        #expect(calls.last == "PUT")
+        let other = SessionStorageStub.sample()
+        try await sessions.signIn(other)
+        await reader.didSignIn()
+        await reader.uploadTask?.value
+        #expect(calls.last == "POST")
+        #expect(try record().libraryUserID == other.user.id)
     }
 }

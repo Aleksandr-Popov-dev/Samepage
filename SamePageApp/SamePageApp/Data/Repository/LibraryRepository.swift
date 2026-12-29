@@ -26,6 +26,19 @@ struct LibraryRepository: LibraryRepositoryProtocol {
         return response.duplicate ? nil : response.bookId
     }
 
+    func updateProgress(
+        bookID: UUID, userID: UUID, status: BookStatus, progress: Double, updatedAt: Date
+    ) async throws {
+        let body = ProgressUpdateDTO(
+            status: status.rawValue, progress: progress,
+            updatedAt: updatedAt.ISO8601Format(.init(includingFractionalSeconds: true))
+        )
+        let request = APIRequest(
+            method: .put, path: "me/library/\(bookID)/progress", body: body, userID: userID
+        )
+        try await client.send(request)
+    }
+
     func savePair(bookID: UUID, userID: UUID, serverBookID: UUID) throws {
         try storage.savePair(bookID: bookID, userID: userID, serverBookID: serverBookID)
     }

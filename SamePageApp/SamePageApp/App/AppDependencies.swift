@@ -29,7 +29,8 @@ struct AppDependencies {
             restoreBook: RestoreCurrentBookUseCase(repository: currentBook, library: library),
             saveBook: SaveCurrentBookUseCase(repository: currentBook),
             savePosition: SaveReadingPositionUseCase(repository: currentBook),
-            uploadBook: UploadCurrentBookUseCase(repository: library)
+            uploadBook: UploadCurrentBookUseCase(repository: library),
+            connectivity: ObserveConnectivityUseCase(service: NetworkMonitorService())
         )
     }
 

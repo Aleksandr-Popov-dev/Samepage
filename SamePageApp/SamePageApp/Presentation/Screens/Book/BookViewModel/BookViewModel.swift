@@ -35,6 +35,10 @@ final class BookViewModel: ObservableObject {
     private let saveBook: SaveCurrentBookUseCase
     private let savePosition: SaveReadingPositionUseCase
     private let uploadBook: UploadCurrentBookUseCase
+    private let connectivity: ObserveConnectivityUseCase?
+    private var syncAfterLayout = false
+    private var syncPending = false
+    private(set) var delayTask: Task<Void, Never>?
     private(set) var uploadTask: Task<Void, Never>?
     private var checkedLocalBook = false
     private var restoreTask: Task<StoredBook?, Error>?
@@ -51,8 +55,10 @@ final class BookViewModel: ObservableObject {
         restoreBook: RestoreCurrentBookUseCase,
         saveBook: SaveCurrentBookUseCase,
         savePosition: SaveReadingPositionUseCase,
-        uploadBook: UploadCurrentBookUseCase
+        uploadBook: UploadCurrentBookUseCase,
+        connectivity: ObserveConnectivityUseCase? = nil
     ) {
+        self.connectivity = connectivity
         self.uploadBook = uploadBook
         self.restoreBook = restoreBook
         self.saveBook = saveBook
@@ -101,10 +107,23 @@ final class BookViewModel: ObservableObject {
         }
         pagination = layout
         self.status = nextStatus
+        scheduleSync()
+    }
+
+    func observeConnectivity() async {
+        await connectivity?.execute { scheduleSync() }
     }
 
     func didSignIn() async {
-        guard book == nil, isImporting == false, let pageStyle else { return }
+        if book != nil {
+            if isPaginating {
+                syncAfterLayout = true
+            } else {
+                requestSync()
+            }
+            return
+        }
+        guard isImporting == false, let pageStyle else { return }
         errorMessage = nil
         checkedLocalBook = false
         await paginate(for: pageStyle.size)
@@ -130,6 +149,10 @@ final class BookViewModel: ObservableObject {
                 try Task.checkCancellation()
             }
             cancelDownload()
+            delayTask?.cancel()
+            delayTask = nil
+            syncAfterLayout = false
+            syncPending = false
             uploadTask?.cancel()
             uploadTask = nil
             restoreTask?.cancel()
@@ -192,6 +215,7 @@ final class BookViewModel: ObservableObject {
                 return
             }
             if case .success(let stored?) = result {
+                syncAfterLayout = true
                 book = stored.book
                 status = stored.status
                 savedPosition = stored.openingPosition
@@ -234,20 +258,12 @@ final class BookViewModel: ObservableObject {
             }
             pagination = layout
             savedPosition = nil
-            if let importedAt, let layout {
-                let initialStatus: BookStatus = layout.isLastPage ? .finished : .reading
-                status = initialStatus
-                uploadTask = Task { [uploadBook, position = layout.position] in
-                    do {
-                        try await uploadBook.execute(
-                            book, position: position, status: initialStatus, updatedAt: importedAt
-                        )
-                    } catch is CancellationError {
-                        return
-                    } catch {
-                        Logger().error("Не удалось добавить книгу в библиотеку")
-                    }
-                }
+            if let layout, importedAt != nil {
+                status = layout.isLastPage ? .finished : .reading
+            }
+            if layout != nil, importedAt != nil || syncAfterLayout {
+                syncAfterLayout = false
+                requestSync(importedAt: importedAt)
             }
         case .failure(is CancellationError): break
         case .failure:
@@ -257,6 +273,46 @@ final class BookViewModel: ObservableObject {
     }
 
     // MARK: - Private Methods
+
+    private func scheduleSync() {
+        guard pagination != nil, book != nil else { return }
+        delayTask?.cancel()
+        syncPending = false
+        delayTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(2))
+                try Task.checkCancellation()
+                self?.requestSync()
+            } catch {
+                return
+            }
+        }
+    }
+
+    private func requestSync(importedAt: Date? = nil) {
+        delayTask?.cancel()
+        delayTask = nil
+        guard let book, let layout = pagination, let status else { return }
+        guard uploadTask == nil else {
+            syncPending = true
+            return
+        }
+        uploadTask = Task { [weak self, uploadBook, position = layout.position] in
+            do {
+                try await uploadBook.execute(book, position: position, status: status, updatedAt: importedAt)
+            } catch is CancellationError {
+                // Смена пользователя или книги отменяет только текущую отправку.
+            } catch {
+                Logger().error("Не удалось синхронизировать книгу")
+            }
+            guard Task.isCancelled == false, let self else { return }
+            self.uploadTask = nil
+            if self.syncPending {
+                self.syncPending = false
+                self.requestSync()
+            }
+        }
+    }
 
     private func cancelDownload() {
         downloadTask?.cancel()

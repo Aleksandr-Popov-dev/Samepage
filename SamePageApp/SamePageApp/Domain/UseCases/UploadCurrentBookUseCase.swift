@@ -3,14 +3,24 @@ import Foundation
 struct UploadCurrentBookUseCase {
     let repository: any LibraryRepositoryProtocol
 
-    func execute(_ book: Book, position: ReadingPosition, status: BookStatus, updatedAt: Date) async throws {
-        guard let userID = try await repository.currentUserID() else { return }
+    func execute(_ book: Book, position: ReadingPosition, status: BookStatus, updatedAt: Date?) async throws {
+        guard let userID = try await repository.currentUserID(),
+              let source = try repository.localSource(), source.id == book.id else { return }
+        try Task.checkCancellation()
+        let updatedAt = updatedAt ?? source.updatedAt
+        let progress = status == .finished ? 1 : position.progress
+        if source.userID == userID, let serverID = source.serverBookID {
+            try await repository.updateProgress(
+                bookID: serverID, userID: userID, status: status, progress: progress, updatedAt: updatedAt
+            )
+            return
+        }
 
         func send(_ requestID: UUID) async throws -> UUID? {
             try Task.checkCancellation()
             return try await repository.upload(
                 book, requestID: requestID, userID: userID, status: status,
-                progress: status == .finished ? 1 : position.progress, updatedAt: updatedAt
+                progress: progress, updatedAt: updatedAt
             )
         }
 

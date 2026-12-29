@@ -16,6 +16,7 @@ struct ContentView: View {
 
     var body: some View {
         BookView(viewModel: book)
+            .task { await book.observeConnectivity() }
             #if DEBUG
             .overlay(alignment: .topTrailing) {
                 if book.state.allowsSelection {
@@ -24,10 +25,8 @@ struct ContentView: View {
                         .padding()
                 }
             }
-            .onChange(of: auth.session?.user.id) { _, userID in
-                if userID != nil, auth.isChecking == false {
-                    Task { await book.didSignIn() }
-                }
+            .onChange(of: auth.signInCount) {
+                Task { await book.didSignIn() }
             }
             .sheet(isPresented: $showsAccount) {
                 NavigationStack {
