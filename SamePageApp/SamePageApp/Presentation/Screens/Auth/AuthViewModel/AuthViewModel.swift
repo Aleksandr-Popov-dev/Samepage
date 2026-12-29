@@ -23,9 +23,18 @@ final class AuthViewModel: ObservableObject {
     private let login: LoginUseCase
     private let register: RegisterUseCase
 
+    private let refresh: RefreshProfileUseCase
+    private let logout: LogoutUseCase
+    private var signingOut = false
+
     // MARK: - Init
 
-    init(restore: RestoreSessionUseCase, login: LoginUseCase, register: RegisterUseCase) {
+    init(
+        restore: RestoreSessionUseCase, login: LoginUseCase, register: RegisterUseCase,
+        refresh: RefreshProfileUseCase, logout: LogoutUseCase
+    ) {
+        self.refresh = refresh
+        self.logout = logout
         self.restore = restore
         self.login = login
         self.register = register
@@ -44,6 +53,27 @@ final class AuthViewModel: ObservableObject {
         } catch {
             errorMessage = message(for: error)
         }
+    }
+
+    func refreshProfile() async {
+        guard session != nil else { return }
+        do {
+            try await refresh.execute()
+        } catch {
+            // При сбое фонового запроса остаются данные из Keychain.
+            return
+        }
+    }
+
+    func signOut() async {
+        guard session != nil, signingOut == false else { return }
+        signingOut = true
+        do {
+            try await logout.execute()
+        } catch {
+            if session == nil { errorMessage = message(for: error) }
+        }
+        signingOut = false
     }
 
     func setAccount(_ value: String) {
@@ -90,8 +120,11 @@ final class AuthViewModel: ObservableObject {
 
     private func sessionChanged(_ value: AuthSession?) {
         session = value
-        sessionExpired = value == nil
-        if sessionExpired {
+        sessionExpired = value == nil && signingOut == false
+        if value == nil {
+            signingOut = false
+            account = ""
+            username = ""
             isRegistering = false
             password = ""
             errorMessage = nil

@@ -8,6 +8,34 @@ struct AuthRepository: AuthRepositoryProtocol {
         try await sessions.restore(onChange: onChange)
     }
 
+    func refreshProfile() async throws {
+        guard let userID = try await sessions.currentUserID() else { return }
+        let sessionID = sessions.sessionID
+        let request = APIRequest(method: .get, path: "users/me", userID: userID)
+        let user = try await client.send(request, as: UserMeDTO.self)
+        try await sessions.updateUser(Self.profile(user), sessionID: sessionID)
+    }
+
+    func logout() async throws {
+        guard let token = try await sessions.signOut() else { return }
+        let request = APIRequest(
+            method: .post, path: "auth/logout", body: ["refresh_token": token], expectedStatuses: [204]
+        )
+        do {
+            try await client.send(request)
+        } catch {
+            // Отсутствие связи не восстанавливает завершённую локально сессию.
+            return
+        }
+    }
+
+    private static func profile(_ user: UserMeDTO) -> UserMe {
+        UserMe(
+            id: user.id, username: user.username, email: user.email,
+            fullName: user.fullName, avatarURL: user.avatarUrl
+        )
+    }
+
     static func refresh(using client: APIClient, token: String) async throws -> AuthSession {
         let request = APIRequest(method: .post, path: "auth/refresh", body: ["refresh_token": token])
         return try await fetchSession(request, using: client)
@@ -42,12 +70,8 @@ struct AuthRepository: AuthRepositoryProtocol {
               response.accessToken.isEmpty == false, response.refreshToken.isEmpty == false else {
             throw APIError.invalidResponse
         }
-        let user = response.user
         return AuthSession(
-            user: UserMe(
-                id: user.id, username: user.username, email: user.email,
-                fullName: user.fullName, avatarURL: user.avatarUrl
-            ),
+            user: profile(response.user),
             accessToken: response.accessToken,
             refreshToken: response.refreshToken,
             expiresIn: response.expiresIn,

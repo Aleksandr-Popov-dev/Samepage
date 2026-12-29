@@ -11,6 +11,17 @@ final class AuthRepositoryStub: AuthRepositoryProtocol {
         return storedSession
     }
 
+    func refreshProfile() async throws {
+        try await onRequest()
+        onChange?(storedSession)
+    }
+
+    func logout() async throws {
+        storedSession = nil
+        onChange?(nil)
+        try await onRequest()
+    }
+
     var calls = 0
     var account = ""
     var username: String?

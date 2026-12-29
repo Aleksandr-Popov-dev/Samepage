@@ -41,6 +41,31 @@ final class SessionService {
         onChange?(session)
     }
 
+    func updateUser(_ user: UserMe, sessionID: UUID) async throws {
+        if let pending { _ = try await pending.value }
+        try Task.checkCancellation()
+        guard self.sessionID == sessionID, var session = current else { throw CancellationError() }
+        guard user.id == session.user.id else { throw APIError.invalidResponse }
+        session.user = user
+        try await storage.save(session)
+        guard self.sessionID == sessionID, current?.refreshToken == session.refreshToken else {
+            throw CancellationError()
+        }
+        current = session
+        onChange?(session)
+    }
+
+    func signOut() async throws -> String? {
+        guard let session = try await load() else { return nil }
+        pending?.cancel()
+        pending = nil
+        sessionID = UUID()
+        current = nil
+        onChange?(nil)
+        try await storage.delete()
+        return session.refreshToken
+    }
+
     func authorize(using client: APIClient, rejected: AuthSession? = nil) async throws -> AuthSession {
         guard let session = try await load() else { throw AuthError.missingCredentials }
         if let rejected, rejected.user.id != session.user.id { throw CancellationError() }

@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct TabNavigationView: View {
+    @EnvironmentObject private var auth: AuthViewModel
     let root: AccountRoute
     @ObservedObject var viewModel: TabNavigationViewModel
 
@@ -63,8 +64,8 @@ struct TabNavigationView: View {
                         Label("Уведомления", systemImage: "bell")
                     }
                 case .profile:
-                    Button("Редактировать профиль", systemImage: "pencil") {
-                        viewModel.present(.edit)
+                    Button("Выйти", systemImage: "rectangle.portrait.and.arrow.right") {
+                        Task { await auth.signOut() }
                     }
                 case .friendProfile:
                     Button("Удалить из друзей", systemImage: "trash") {
@@ -79,6 +80,9 @@ struct TabNavigationView: View {
 
     private func profile(_ route: AccountRoute) -> some View {
         Group {
+            if route == .profile, let user = auth.session?.user {
+                ProfileHeaderView(user: user) { viewModel.present(.edit) }
+            }
             if route == .friendProfile {
                 Button("Порекомендовать", systemImage: "paperplane") {
                     viewModel.present(.chooseBook)
@@ -110,8 +114,10 @@ struct TabNavigationView: View {
     }
 }
 
-#Preview("Друзья") { TabNavigationView(root: .friends, viewModel: TabNavigationViewModel()) }
+#if DEBUG
+#Preview("Друзья") { MainView.preview(.friends, auth: .signedIn) }
 #Preview("Уведомления") { TabNavigationView(root: .notifications, viewModel: TabNavigationViewModel()) }
 #Preview("Профиль друга") { TabNavigationView(root: .friendProfile, viewModel: TabNavigationViewModel()) }
 #Preview("Чужой профиль") { TabNavigationView(root: .otherProfile, viewModel: TabNavigationViewModel()) }
-#Preview("Профиль") { TabNavigationView(root: .profile, viewModel: TabNavigationViewModel()) }
+#Preview("Профиль") { MainView.preview(.profile, auth: .signedIn) }
+#endif

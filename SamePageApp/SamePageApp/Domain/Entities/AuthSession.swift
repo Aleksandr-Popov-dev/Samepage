@@ -1,7 +1,7 @@
 import Foundation
 
 nonisolated struct AuthSession: Codable, Equatable, Sendable {
-    let user: UserMe
+    var user: UserMe
     let accessToken: String
     let refreshToken: String
     let expiresIn: Int

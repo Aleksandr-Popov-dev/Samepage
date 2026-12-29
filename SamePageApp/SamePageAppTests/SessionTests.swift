@@ -135,7 +135,9 @@ struct SessionTests {
         let model = AuthViewModel(
             restore: RestoreSessionUseCase(repository: repository),
             login: LoginUseCase(repository: repository),
-            register: RegisterUseCase(repository: repository)
+            register: RegisterUseCase(repository: repository),
+            refresh: RefreshProfileUseCase(repository: repository),
+            logout: LogoutUseCase(repository: repository)
         )
         await model.restoreSession()
         #expect(model.session == original)

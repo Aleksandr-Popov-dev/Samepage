@@ -12,6 +12,8 @@ struct ContentView: View {
 
     var body: some View {
         MainView(viewModel: main, book: book, auth: auth)
+            .task { await auth.restoreSession() }
+            .task(id: auth.session?.user.id) { await auth.refreshProfile() }
             .task { await book.observeConnectivity() }
             .onChange(of: auth.signInCount) {
                 Task { await book.didSignIn() }

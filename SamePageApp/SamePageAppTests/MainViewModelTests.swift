@@ -31,7 +31,9 @@ struct MainViewModelTests {
         let auth = AuthViewModel(
             restore: RestoreSessionUseCase(repository: repo),
             login: LoginUseCase(repository: repo),
-            register: RegisterUseCase(repository: repo)
+            register: RegisterUseCase(repository: repo),
+            refresh: RefreshProfileUseCase(repository: repo),
+            logout: LogoutUseCase(repository: repo)
         )
         let main = MainViewModel()
         main.select(.friends)
