@@ -10,15 +10,18 @@ struct BookReadingTests {
 
     private func makeModel(service: PaginationServiceStub) -> BookViewModel {
         let repository = BookRepository(parser: EpubParserService())
+        let storage = BookTestStorage.repository()
         return BookViewModel(
             importBook: ImportBookUseCase(repository: repository),
-            paginateBook: PaginateBookUseCase(service: service)
+            paginateBook: PaginateBookUseCase(service: service),
+            saveBook: SaveCurrentBookUseCase(repository: storage),
+            savePosition: SaveReadingPositionUseCase(repository: storage)
         )
     }
 
     @Test
     func cancellationPreservesEmptyAndErrorScreens() async throws {
-        let model = AppDependencies().makeBookViewModel()
+        let model = BookTestStorage.dependencies().makeBookViewModel()
         await model.handleSelection(.failure(CocoaError(.userCancelled)))
         guard case .empty = model.state else {
             Issue.record("После отмены должно остаться предложение открыть книгу")
@@ -36,7 +39,7 @@ struct BookReadingTests {
 
     @Test
     func singlePageFinishesAtOpenAndCanRetryDamagedFile() async throws {
-        let model = AppDependencies().makeBookViewModel()
+        let model = BookTestStorage.dependencies().makeBookViewModel()
         await model.paginate(for: size)
         var fixture = EpubFixture()
         fixture.files["OPS/b.xhtml"] = "<html><body/></html>"
@@ -66,7 +69,7 @@ struct BookReadingTests {
 
     @Test
     func shortChaptersStartOnSeparatePages() async throws {
-        let model = AppDependencies().makeBookViewModel()
+        let model = BookTestStorage.dependencies().makeBookViewModel()
         await model.paginate(for: size)
         let url = try EpubFixture().write()
         defer { try? FileManager.default.removeItem(at: url) }

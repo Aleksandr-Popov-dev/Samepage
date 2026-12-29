@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import OSLog
 
 @MainActor
 final class BookViewModel: ObservableObject {
@@ -27,12 +28,19 @@ final class BookViewModel: ObservableObject {
 
     private let importBook: ImportBookUseCase
     private let paginateBook: PaginateBookUseCase
+    private let saveBook: SaveCurrentBookUseCase
+    private let savePosition: SaveReadingPositionUseCase
     private var pageStyle: PageStyle?
     private var paginationTask: Task<BookPagination?, Error>?
 
     // MARK: - Init
 
-    init(importBook: ImportBookUseCase, paginateBook: PaginateBookUseCase) {
+    init(
+        importBook: ImportBookUseCase, paginateBook: PaginateBookUseCase,
+        saveBook: SaveCurrentBookUseCase, savePosition: SaveReadingPositionUseCase
+    ) {
+        self.saveBook = saveBook
+        self.savePosition = savePosition
         self.importBook = importBook
         self.paginateBook = paginateBook
     }
@@ -68,12 +76,22 @@ final class BookViewModel: ObservableObject {
             return
         }
         guard layout.position != pagination?.position else { return }
+        guard let status else { return }
+        let nextStatus: BookStatus = layout.isLastPage ? .finished : status
+        do {
+            try savePosition.execute(layout, status: nextStatus)
+        } catch {
+            Logger().error("Не удалось сохранить позицию чтения")
+        }
         pagination = layout
-        if layout.isLastPage { status = .finished }
+        self.status = nextStatus
     }
 
     func openFile(_ url: URL) async {
         guard isImporting == false else { return }
+        let previousBook = book
+        let previousLayout = pagination
+        let previousStatus = status
         isImporting = true
         do {
             defer { isImporting = false }
@@ -92,7 +110,15 @@ final class BookViewModel: ObservableObject {
             }
             return
         }
-        if let pageStyle { await paginate(for: pageStyle.size) }
+        if let pageStyle {
+            let importedID = book?.id
+            await paginate(for: pageStyle.size)
+            if book?.id == importedID, errorMessage != nil, let previousLayout {
+                book = previousBook
+                pagination = previousLayout
+                status = previousStatus
+            }
+        }
     }
 
     func paginate(for size: CGSize, position: ReadingPosition? = nil) async {
@@ -103,8 +129,14 @@ final class BookViewModel: ObservableObject {
         paginationTask?.cancel()
         isPaginating = true
         let previous = position ?? pagination?.position
-        let task = Task { [paginateBook] in
-            try await paginateBook.execute(book, style: style, previous: previous)
+        let isNewBook = status == nil
+        let task = Task { [paginateBook, saveBook] in
+            let layout = try await paginateBook.execute(book, style: style, previous: previous)
+            if isNewBook, let layout {
+                try Task.checkCancellation()
+                try await saveBook.execute(book, layout: layout, status: layout.isLastPage ? .finished : .reading)
+            }
+            return layout
         }
         paginationTask = task
         let result = await withTaskCancellationHandler {
@@ -123,7 +155,9 @@ final class BookViewModel: ObservableObject {
                 status = layout.isLastPage ? .finished : .reading
             }
         case .failure(is CancellationError): break
-        case .failure: pagination = nil
+        case .failure:
+            pagination = nil
+            errorMessage = message(for: .accessDenied)
         }
     }
 

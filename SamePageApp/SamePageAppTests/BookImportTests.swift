@@ -39,9 +39,12 @@ final class BookImportTests: BookRepositoryProtocol {
 
     @Test
     func cancellationAndRepeatedTapDoNotPublishAnError() async {
+        let storage = BookTestStorage.repository()
         let model = BookViewModel(
             importBook: ImportBookUseCase(repository: self),
-            paginateBook: PaginateBookUseCase(service: PaginationService())
+            paginateBook: PaginateBookUseCase(service: PaginationService()),
+            saveBook: SaveCurrentBookUseCase(repository: storage),
+            savePosition: SaveReadingPositionUseCase(repository: storage)
         )
         let file = URL.temporaryDirectory.appending(path: "file.epub")
         onImport = { [weak model] in
@@ -57,7 +60,7 @@ final class BookImportTests: BookRepositoryProtocol {
 
     @Test
     func viewModelKeepsPreviousBookUntilSuccessfulRetry() async throws {
-        let model = AppDependencies().makeBookViewModel()
+        let model = BookTestStorage.dependencies().makeBookViewModel()
         let url = try EpubFixture().write()
         defer { try? FileManager.default.removeItem(at: url) }
         await model.openFile(url)

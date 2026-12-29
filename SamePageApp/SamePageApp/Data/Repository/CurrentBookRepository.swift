@@ -1,0 +1,13 @@
+import Foundation
+
+struct CurrentBookRepository: CurrentBookRepositoryProtocol {
+    let storage: CurrentBookStorage
+
+    func replace(_ book: Book, position: ReadingPosition, status: BookStatus) async throws {
+        try await storage.replace(book, position: position, status: status)
+    }
+
+    func update(bookID: UUID, position: ReadingPosition, status: BookStatus) throws {
+        try storage.update(bookID: bookID, position: position, status: status)
+    }
+}

@@ -1,10 +1,17 @@
 import Foundation
+import SwiftData
 
 struct AppDependencies {
     private let sessions: SessionService
     private let client: APIClient
 
-    init() {
+    private let currentBook: CurrentBookRepository
+
+    init(bookDirectory: URL = URL.applicationSupportDirectory.appending(path: "CurrentBook"),
+         bookConfiguration: ModelConfiguration = ModelConfiguration()) {
+        currentBook = CurrentBookRepository(storage: CurrentBookStorage(
+            directory: bookDirectory, configuration: bookConfiguration
+        ))
         let storage = KeychainSessionStorage(service: "SamePage.AuthSession")
         sessions = SessionService(storage: storage, refresh: AuthRepository.refresh)
         let session = URLSession(configuration: .ephemeral)
@@ -17,7 +24,9 @@ struct AppDependencies {
         let repository = BookRepository(parser: EpubParserService())
         return BookViewModel(
             importBook: ImportBookUseCase(repository: repository),
-            paginateBook: PaginateBookUseCase(service: PaginationService())
+            paginateBook: PaginateBookUseCase(service: PaginationService()),
+            saveBook: SaveCurrentBookUseCase(repository: currentBook),
+            savePosition: SaveReadingPositionUseCase(repository: currentBook)
         )
     }
 

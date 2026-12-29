@@ -9,9 +9,12 @@ struct BookPaginationTests {
 
     private func model(service: PaginationServiceStub) -> BookViewModel {
         let repository = BookRepository(parser: EpubParserService())
+        let storage = BookTestStorage.repository()
         return BookViewModel(
             importBook: ImportBookUseCase(repository: repository),
-            paginateBook: PaginateBookUseCase(service: service)
+            paginateBook: PaginateBookUseCase(service: service),
+            saveBook: SaveCurrentBookUseCase(repository: storage),
+            savePosition: SaveReadingPositionUseCase(repository: storage)
         )
     }
 
