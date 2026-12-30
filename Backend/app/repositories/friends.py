@@ -1,9 +1,9 @@
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import FriendRequest, User
+from app.models import Book, FriendRequest, User, UserBook
 from app.repositories.pagination import page_query
 
 
@@ -52,3 +52,35 @@ class FriendsRepository:
             limit=limit, offset=offset,
         )
         return total or 0, [(r, u) for r, u in await self.session.execute(query)]
+
+    async def accepted(
+        self, uid: UUID, limit: int, offset: int
+    ) -> tuple[int, list[tuple[User, UserBook | None, Book | None]]]:
+        sender, receiver = FriendRequest.sender_id, FriendRequest.receiver_id
+        peers = (
+            select(case((sender == uid, receiver), else_=sender).label("id"))
+            .where(FriendRequest.status == "accepted", or_(sender == uid, receiver == uid))
+            .cte("peers")
+        )
+        page = page_query(
+            select(User.id).join(peers, peers.c.id == User.id),
+            User.username, User.id, limit=limit, offset=offset,
+        ).subquery()
+        # Отдельная строка счётчика сохраняет total даже за концом списка.
+        count = select(func.count().label("total")).select_from(peers).subquery()
+        current = (
+            select(UserBook.id)
+            .where(UserBook.user_id == User.id, UserBook.status == "reading")
+            .order_by(UserBook.updated_at.desc(), UserBook.id.desc())
+            .limit(1).correlate(User).scalar_subquery()
+        )
+        query = (
+            select(count.c.total, User, UserBook, Book)
+            .select_from(count).outerjoin(page, true())
+            .outerjoin(User, User.id == page.c.id)
+            .outerjoin(UserBook, UserBook.id == current)
+            .outerjoin(Book, Book.id == UserBook.book_id)
+            .order_by(User.username, User.id)
+        )
+        rows = (await self.session.execute(query)).all()
+        return rows[0][0], [(u, e, b) for _, u, e, b in rows if u is not None]

@@ -22,3 +22,16 @@ class RequestInfo(ApiModel):
     status: Literal["pending", "accepted", "rejected"]
     created_at: UTCDateTime
     responded_at: UTCDateTime | None
+
+
+class FriendBook(ApiModel):
+    book_id: UUID
+    title: str
+    author: str
+    progress: float
+    updated_at: UTCDateTime
+
+
+class FriendInfo(ApiModel):
+    user: UserPublic
+    current_book: FriendBook | None

@@ -22,3 +22,10 @@ async def test_send_conflict(status: str, code: ErrorCode) -> None:
     with pytest.raises(DomainError) as error:
         await FriendsService(repo, auth).send(user, "reader")
     assert error.value.code == code
+
+
+async def test_empty_friend_page_retains_total() -> None:
+    repo = MagicMock()
+    repo.accepted = AsyncMock(return_value=(4, []))
+    page = await FriendsService(repo, MagicMock()).friends(User(id=uuid4()), 10, 4)
+    assert page.total == 4 and page.items == [] and page.offset == 4

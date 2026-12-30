@@ -5,7 +5,7 @@ from app.domain.errors import DomainError, ErrorCode
 from app.models import FriendRequest, User
 from app.repositories.friends import FriendsRepository
 from app.schemas.common import Page
-from app.schemas.friends import RequestInfo, RequestQuery
+from app.schemas.friends import FriendBook, FriendInfo, RequestInfo, RequestQuery
 from app.services.auth import AuthService
 
 
@@ -74,3 +74,19 @@ class FriendsService:
                 items=[self.info(row, user, peer) for row, peer in rows],
                 total=total, limit=query.limit, offset=query.offset,
             )
+
+    async def friends(self, user: User, limit: int, offset: int) -> Page[FriendInfo]:
+        async with self.repository.session.begin():
+            total, rows = await self.repository.accepted(user.id, limit, offset)
+            items = []
+            for peer, entry, book in rows:
+                current = None
+                if entry is not None and book is not None:
+                    current = FriendBook(
+                        book_id=book.id, title=book.title, author=book.author,
+                        progress=entry.progress, updated_at=entry.updated_at,
+                    )
+                items.append(FriendInfo(
+                    user=self.auth.public_profile(peer), current_book=current
+                ))
+            return Page[FriendInfo](items=items, total=total, limit=limit, offset=offset)

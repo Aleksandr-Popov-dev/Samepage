@@ -13,7 +13,7 @@ from sqlalchemy import delete
 from app.core.config import Settings
 from app.core.security import create_access_token
 from app.main import create_app
-from app.models import User
+from app.models import Book, User, UserBook
 
 URL = "/api/v1/friends/requests"
 
@@ -47,6 +47,7 @@ async def users(app: FastAPI) -> AsyncIterator[tuple[UUID, UUID]]:
     yield ids
     async with app.state.session_factory.begin() as session:
         await session.execute(delete(User).where(User.id.in_(ids)))
+        await session.execute(delete(Book).where(Book.id == ids[1]))
 
 
 def headers(app: FastAPI, uid: UUID) -> dict[str, str]:
@@ -133,3 +134,34 @@ async def test_racing_senders(
     assert sorted(r.status_code for r in results) == [200, 201]
     assert results[0].json()["id"] == results[1].json()["id"]
     assert {r.json()["status"] for r in results} == {"pending", "accepted"}
+
+
+async def test_friend_list_after_response(
+    app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient
+) -> None:
+    a, b = users
+    other = headers(app, b)
+    path = "/api/v1/friends"
+    for action in ("reject", "accept"):
+        row = (await client.post(URL, json={"username": b.hex})).json()
+        assert (await client.get(path)).json()["total"] == 0
+        answer = await client.post(f"{URL}/{row['id']}/{action}", headers=other)
+        assert answer.status_code == 200
+        if action == "reject":
+            assert (await client.get(path)).json()["total"] == 0
+    for owner, peer in [(a, b), (b, a)]:
+        result = (await client.get(path, headers=headers(app, owner))).json()
+        assert result["total"] == 1
+        item = result["items"][0]
+        assert item["user"]["id"] == str(peer)
+        assert "email" not in item["user"] and item["current_book"] is None
+    empty = (await client.get(path + "?offset=1")).json()
+    assert empty["total"] == 1 and empty["items"] == []
+    async with app.state.session_factory.begin() as session:
+        session.add(Book(id=b, title="Test", author="", language="ru", chapter_count=1))
+        await session.flush()
+        session.add(UserBook(
+            user_id=b, book_id=b, status="reading", progress=0.25, dedup_key="test"
+        ))
+    current = (await client.get(path)).json()["items"][0]["current_book"]
+    assert current["book_id"] == str(b) and current["progress"] == 0.25
