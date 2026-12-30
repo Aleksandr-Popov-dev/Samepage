@@ -18,9 +18,9 @@ struct FriendsView: View {
                 .buttonStyle(ActionButtonStyle(primary: false))
         }
         if notifications {
-            if let error = model.recommendationError { Text(error) }
+            if let error = model.recommendationError { StatusMessage(text: error) }
             if !model.recommendations.isEmpty {
-                Text("Рекомендации").font(.headline)
+                Text("Рекомендации").font(Theme.section)
                 ForEach(model.recommendations) { item in
                     card(item).disabled(model.busy || model.loading)
                 }
@@ -101,7 +101,7 @@ struct FriendsView: View {
 
     @ViewBuilder private var invitations: some View {
         if !model.incoming.isEmpty || model.outgoing.isEmpty == false {
-            Text("Приглашения в друзья").font(.headline)
+            Text("Приглашения в друзья").font(Theme.section)
             ForEach(model.incoming) { item in
                 HStack {
                     identity(item.sender)
@@ -109,12 +109,12 @@ struct FriendsView: View {
                     Button("Принять", systemImage: "checkmark") {
                         Task { await model.answer(item, accept: true) }
                     }
-                    .tint(.orange)
+                    .foregroundStyle(Theme.accent).font(.system(size: 22, weight: .bold))
                     .frame(minWidth: 44, minHeight: 44)
                     Button("Отклонить", systemImage: "xmark") {
                         Task { await model.answer(item, accept: false) }
                     }
-                    .tint(.gray)
+                    .foregroundStyle(Theme.muted).font(.system(size: 20, weight: .medium))
                     .frame(minWidth: 44, minHeight: 44)
                 }
                 .labelStyle(.iconOnly)
@@ -124,43 +124,47 @@ struct FriendsView: View {
                 HStack {
                     identity(item.receiver)
                     Spacer()
-                    Text("Ждёт ответа").foregroundStyle(.secondary)
+                    Text("Ждёт ответа").font(.footnote).foregroundStyle(Theme.muted)
                 }
             }
         } else if model.recommendations.isEmpty && model.loaded && !model.loading && model.error == nil {
-            Text("Нет уведомлений")
+            Text("Нет уведомлений").foregroundStyle(Theme.muted)
+                .frame(maxWidth: .infinity).padding(.vertical, 48)
         }
     }
 
     private func card(_ item: IncomingRecommendation) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                AvatarView(url: item.sender.avatarUrl, initials: item.sender.initials)
-                    .scaleEffect(0.42).frame(width: 36, height: 36)
-                Text(item.sender.name + " советует")
-                Spacer()
-                Button("Отклонить", systemImage: "xmark") { answer(item, .reject) }
-                    .labelStyle(.iconOnly)
-                    .frame(minWidth: 44, minHeight: 44)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                AvatarView(url: item.sender.avatarUrl, initials: item.sender.initials, size: 26)
+                Text(item.sender.name)
+                Text("советует").foregroundStyle(Theme.muted)
+                Spacer(minLength: 0)
+                Button { answer(item, .reject) } label: {
+                    Image(systemName: "xmark").font(.system(size: 19, weight: .medium))
+                        .foregroundStyle(Theme.muted).frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Отклонить рекомендацию")
             }
-            Text(item.book.title).font(.title2.bold())
-            Text(item.book.author).foregroundStyle(.secondary)
-            ViewThatFits(in: .horizontal) {
-                HStack { actions(item) }.fixedSize()
-                VStack { actions(item) }
+            .font(.footnote).padding(.trailing, -8)
+            Text(item.book.title).font(.system(size: 24, weight: .bold))
+            if !item.book.author.isEmpty {
+                Text(item.book.author).font(.system(size: 15)).foregroundStyle(Theme.muted)
             }
-            .font(.subheadline)
+            HStack(spacing: 10) {
+                Button("Начать читать", systemImage: "book") { answer(item, .start) }
+                    .buttonStyle(ActionButtonStyle(wide: true, compact: true))
+                Button("Отложить", systemImage: "clock") { answer(item, .postpone) }
+                    .buttonStyle(ActionButtonStyle(primary: false, wide: true, compact: true))
+            }
+            .lineLimit(1).minimumScaleFactor(0.75).padding(.top, 14)
         }
-        .padding()
-        .foregroundStyle(.white)
-        .background(Color(red: 0.19, green: 0.15, blue: 0.13), in: RoundedRectangle(cornerRadius: 18))
-    }
-
-    @ViewBuilder private func actions(_ item: IncomingRecommendation) -> some View {
-        Button("Начать читать", systemImage: "book") { answer(item, .start) }
-            .buttonStyle(.borderedProminent).tint(.orange)
-        Button("Отложить", systemImage: "clock") { answer(item, .postpone) }
-            .buttonStyle(.borderedProminent).tint(.black.opacity(0.45))
+        .padding(.horizontal, 16).padding(.bottom, 16).padding(.top, 8)
+        .background(LinearGradient(
+            colors: [Color(red: 0.20, green: 0.125, blue: 0.08), Color(red: 0.13, green: 0.105, blue: 0.09)],
+            startPoint: .topLeading, endPoint: .bottomTrailing
+        ), in: RoundedRectangle(cornerRadius: 21))
     }
 
     private func answer(_ item: IncomingRecommendation, _ action: RecommendationAction) {
@@ -178,7 +182,7 @@ struct FriendsView: View {
                     Text(reading?.caption ?? "Сейчас ничего не читает")
                         .font(.system(size: 14)).foregroundStyle(Theme.muted).lineLimit(2)
                 }
-                if notifications { Text("@"+user.username).foregroundStyle(.secondary) }
+                if notifications { Text("@" + user.username).font(.footnote).foregroundStyle(Theme.muted) }
             }
         }.multilineTextAlignment(.leading)
     }
@@ -189,20 +193,26 @@ extension FriendsView {
     static func preview(
         _ notifications: Bool, loading: Bool = false, empty: Bool = false, error: String? = nil, query: String = ""
     ) -> some View {
-        let model = AppDependencies().makeFriendsViewModel()
-        model.preview(loading: loading, empty: empty, error: error, query: query)
         return NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    FriendsView(notifications: notifications)
-                }
+                previewContent(notifications, loading: loading, empty: empty, error: error, query: query)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(22)
             }
             .background(AccountBackground())
             .navigationDestination(for: AccountRoute.self) { route in Text(route.title) }
         }
-        .environmentObject(model).preferredColorScheme(.dark).tint(Theme.accent)
+        .preferredColorScheme(.dark).tint(Theme.accent)
+    }
+
+    static func previewContent(
+        _ notifications: Bool, loading: Bool = false, empty: Bool = false, error: String? = nil, query: String = ""
+    ) -> some View {
+        let model = AppDependencies().makeFriendsViewModel()
+        model.preview(loading: loading, empty: empty, error: error, query: query)
+        return VStack(alignment: .leading, spacing: 24) {
+            FriendsView(notifications: notifications)
+        }.environmentObject(model)
     }
 }
 

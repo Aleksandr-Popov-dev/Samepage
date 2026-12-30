@@ -154,7 +154,14 @@ final class RecommendationViewModel: ObservableObject {
     }
 
     #if DEBUG
-    func preview(loaded: Bool, sent: Bool, error: String?) {
+    func preview(
+        loaded: Bool, sent: Bool, error: String?, recipient: PublicUser, book: LibraryItem, empty: Bool
+    ) {
+        if loaded && !empty {
+            recipients = [recipient]
+            books = [book]
+            if sent || error != nil { selected = recipient.id }
+        }
         self.loaded = loaded
         self.sent = sent
         self.error = error

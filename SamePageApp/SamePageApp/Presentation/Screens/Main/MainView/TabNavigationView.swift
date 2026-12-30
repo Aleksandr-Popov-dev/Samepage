@@ -121,6 +121,8 @@ struct TabNavigationView: View {
                             }
                         }
                 }
+                .accessibilityLabel("Уведомления")
+                .accessibilityValue(invitations.hasNotifications ? "Есть новые уведомления" : "")
             case .profile:
                 Button("Выйти", systemImage: "rectangle.portrait.and.arrow.right") {
                     Task { await auth.signOut() }

@@ -117,14 +117,14 @@ struct FriendsTests {
     @Test
     func previews() {
         for empty in [true, false] {
-            let view = FriendsView.preview(false, empty: empty, query: "а")
+            let view = FriendsView.previewContent(false, empty: empty, query: "а")
             #expect(ImageRenderer(content: view.frame(width: 350, height: 360)).cgImage != nil)
         }
         for notifications in [true, false] {
             for view in [
-                FriendsView.preview(notifications), FriendsView.preview(notifications, loading: true),
-                FriendsView.preview(notifications, empty: true),
-                FriendsView.preview(notifications, error: "Нет подключения к интернету.")
+                FriendsView.previewContent(notifications), FriendsView.previewContent(notifications, loading: true),
+                FriendsView.previewContent(notifications, empty: true),
+                FriendsView.previewContent(notifications, error: "Нет подключения к интернету.")
             ] {
                 #expect(ImageRenderer(content: view.frame(width: 350, height: 360)).cgImage != nil)
             }

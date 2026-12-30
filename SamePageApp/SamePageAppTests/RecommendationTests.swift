@@ -90,6 +90,7 @@ struct RecommendationTests {
     func previews() {
         for view in [
             RecommendationView.preview(), RecommendationView.preview(file: true),
+            RecommendationView.preview(empty: true), RecommendationView.preview(file: true, empty: true),
             RecommendationView.preview(loaded: false), RecommendationView.preview(sent: true),
             RecommendationView.preview(error: "Нет подключения к интернету.")
         ] {
