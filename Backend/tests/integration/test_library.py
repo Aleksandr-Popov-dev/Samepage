@@ -676,3 +676,64 @@ async def test_take_duplicate_preserves_personal_id(
     await client.patch(f"{URL}/{own['id']}", json={"status": "finished"})
     assert (await client.post(path, json={"status": "reading"})).json()["progress"] == 0
     assert (await client.get(f"/api/v1/books/{other['id']}/content")).status_code == 404
+
+
+RECS = "/api/v1/recommendations"
+
+
+async def befriend(app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient) -> None:
+    path = "/api/v1/friends/requests"
+    request = (await client.post(path, json={"username": users[1].hex})).json()
+    response = await client.post(f"{path}/{request['id']}/accept", headers=headers(app, users[1]))
+    assert response.status_code == 200
+
+
+async def test_recommendations(
+    app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient
+) -> None:
+    b = users[1]
+    receiver = headers(app, b)
+    book = payload()
+    body = {"receiver_id": str(b), "book_id": book["id"]}
+    for invalid in [{"receiver_id": str(b)}, {**body, "book": book}, {**body, "book_id": "bad"}]:
+        assert (await client.post(RECS, json=invalid)).status_code == 422
+    assert (await client.post(RECS, content=b"x" * (20971520 + 1))).status_code == 413
+    result = await client.post(RECS, json=body)
+    assert result.status_code == 403 and result.json()["error"]["code"] == "not_friends"
+    await befriend(app, users, client)
+    assert (await client.post(RECS, json=body)).status_code == 404
+    await client.post(URL, json=book)
+    sends = await asyncio.gather(client.post(RECS, json=body), client.post(RECS, json=body))
+    assert sorted(r.status_code for r in sends) == [201, 409]
+    conflict = next(r for r in sends if r.status_code == 409)
+    assert conflict.json()["error"]["code"] == "recommendation_already_pending"
+    file = {"receiver_id": str(b), "book": book}
+    assert (await client.post(RECS, json=file)).json()["error"]["code"] == "book_id_conflict"
+    file["book"] = {**payload(), "title": "Из файла"}
+    sent = await client.post(RECS, json=file)
+    assert sent.status_code == 201
+    assert (await client.get(URL + "?status=reading")).json()["total"] == 1
+    assert (await client.get(RECS + "/incoming")).json()["total"] == 0
+    page = (await client.get(RECS + "/incoming?limit=1", headers=receiver)).json()
+    assert page["total"] == 2 and page["items"] == [sent.json()]
+    assert "email" not in sent.text and "chapters" not in sent.text
+    async with app.state.session_factory.begin() as session:
+        row = await session.scalar(select(Recommendation).where(
+            Recommendation.book_id == UUID(str(book["id"]))
+        ))
+        row.status = "rejected"
+        row.responded_at = datetime.now(UTC)
+    assert (await client.post(RECS, json=body)).status_code == 201
+
+
+async def test_file_rollback(
+    app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient
+) -> None:
+    await befriend(app, users, client)
+    book = payload()
+    with patch("app.repositories.recommendations.RecommendationRepository.insert_pending", return_value=None):
+        response = await client.post(RECS, json={"receiver_id": str(users[1]), "book": book})
+        assert response.status_code == 409
+    async with app.state.session_factory() as session:
+        for model in (Book, BookContent):
+            assert await session.get(model, UUID(str(book["id"]))) is None

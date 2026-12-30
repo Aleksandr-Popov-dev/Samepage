@@ -5,12 +5,15 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
-from app.domain.errors import DomainError, ErrorCode, LibraryBookNotFound
+from app.domain.errors import DomainError, ErrorCode, LibraryBookNotFound, RecommendationForbidden
 from app.schemas.common import ErrorDetail, ErrorResponse
 
 logger = logging.getLogger(__name__)
 
 DOMAIN_ERRORS = {
+    ErrorCode.RECOMMENDATION_ALREADY_PENDING: (
+        409, "Вы уже порекомендовали эту книгу, друг ещё не ответил"
+    ),
     ErrorCode.NOT_FRIENDS: (404, "Пользователь не в друзьях"),
     ErrorCode.SELF_FRIEND_REQUEST: (400, "Нельзя отправить запрос самому себе"),
     ErrorCode.USER_NOT_FOUND: (404, "Пользователь не найден"),
@@ -55,6 +58,8 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(DomainError)
     async def domain_error(request: Request, exc: DomainError) -> JSONResponse:
         status, message = DOMAIN_ERRORS[exc.code]
+        if isinstance(exc, RecommendationForbidden):
+            status, message = 403, "Рекомендовать можно только другу"
         if isinstance(exc, LibraryBookNotFound):
             message = "Книга не найдена в вашей библиотеке"
         return error_response(status, exc.code.value, message)

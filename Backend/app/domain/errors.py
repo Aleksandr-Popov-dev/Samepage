@@ -2,6 +2,7 @@ from enum import StrEnum
 
 
 class ErrorCode(StrEnum):
+    RECOMMENDATION_ALREADY_PENDING = "recommendation_already_pending"
     NOT_FRIENDS = "not_friends"
     SELF_FRIEND_REQUEST = "self_friend_request"
     USER_NOT_FOUND = "user_not_found"
@@ -32,3 +33,8 @@ class DomainError(Exception):
 class LibraryBookNotFound(DomainError):
     def __init__(self) -> None:
         super().__init__(ErrorCode.BOOK_NOT_FOUND)
+
+
+class RecommendationForbidden(DomainError):
+    def __init__(self) -> None:
+        super().__init__(ErrorCode.NOT_FRIENDS)

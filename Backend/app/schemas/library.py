@@ -19,23 +19,29 @@ class Chapter(ApiModel):
     text: BookString = Field(repr=False)
 
 
-class LibraryUpload(ApiModel):
+class BookModel(ApiModel):
     id: UUID
     title: BookString = Field(min_length=1, max_length=500)
     author: BookString = Field(max_length=300)
     language: BookString = Field(max_length=16)
     format_version: StrictInt = Field(ge=1, le=2_147_483_647)
     chapters: list[Chapter] = Field(repr=False)
+
+
+class LibraryUpload(BookModel):
     status: BookStatus = BookStatus.READING
     progress: float = Field(default=0, strict=True, ge=0, le=1)
     updated_at: UTCDateTime | None = None
 
 
-class LibraryItem(ApiModel):
+class BookSummary(ApiModel):
     book_id: UUID
     title: str
     author: str
     language: str
+
+
+class LibraryItem(BookSummary):
     status: BookStatus
     progress: float
     updated_at: UTCDateTime
