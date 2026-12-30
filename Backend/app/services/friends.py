@@ -5,7 +5,7 @@ from app.domain.errors import DomainError, ErrorCode
 from app.models import FriendRequest, User
 from app.repositories.friends import FriendsRepository
 from app.schemas.common import Page
-from app.schemas.friends import FriendBook, FriendInfo, RequestInfo, RequestQuery
+from app.schemas.friends import FriendBook, FriendInfo, RequestInfo, RequestQuery, UserProfile
 from app.services.auth import AuthService
 
 
@@ -76,17 +76,29 @@ class FriendsService:
             )
 
     async def friends(self, user: User, limit: int, offset: int) -> Page[FriendInfo]:
+        page = await self.profiles(user, limit, offset)
+        return Page[FriendInfo](
+            items=[FriendInfo(user=p.user, current_book=p.current_book) for p in page.items],
+            total=page.total, limit=limit, offset=offset,
+        )
+
+    async def profiles(
+        self, user: User, limit: int, offset: int, term: str | None = None
+    ) -> Page[UserProfile]:
         async with self.repository.session.begin():
-            total, rows = await self.repository.accepted(user.id, limit, offset)
+            total, rows = await self.repository.profiles(user.id, limit, offset, term)
             items = []
-            for peer, entry, book in rows:
+            for peer, relation, entry, book in rows:
                 current = None
-                if entry is not None and book is not None:
+                if relation == "friend" and entry is not None and book is not None:
                     current = FriendBook(
                         book_id=book.id, title=book.title, author=book.author,
                         progress=entry.progress, updated_at=entry.updated_at,
                     )
-                items.append(FriendInfo(
-                    user=self.auth.public_profile(peer), current_book=current
+                items.append(UserProfile(
+                    user=self.auth.public_profile(peer), current_book=current,
+                    relationship=relation,
                 ))
-            return Page[FriendInfo](items=items, total=total, limit=limit, offset=offset)
+            return Page[UserProfile](
+                items=items, total=total, limit=limit, offset=offset
+            )

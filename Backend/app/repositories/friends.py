@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from sqlalchemy import case, func, or_, select, true
+from sqlalchemy import and_, case, func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Book, FriendRequest, User, UserBook
@@ -53,17 +53,34 @@ class FriendsRepository:
         )
         return total or 0, [(r, u) for r, u in await self.session.execute(query)]
 
-    async def accepted(
-        self, uid: UUID, limit: int, offset: int
-    ) -> tuple[int, list[tuple[User, UserBook | None, Book | None]]]:
+    async def profiles(
+        self, uid: UUID, limit: int, offset: int, term: str | None = None
+    ) -> tuple[int, list[tuple[User, str, UserBook | None, Book | None]]]:
         sender, receiver = FriendRequest.sender_id, FriendRequest.receiver_id
-        peers = (
-            select(case((sender == uid, receiver), else_=sender).label("id"))
-            .where(FriendRequest.status == "accepted", or_(sender == uid, receiver == uid))
-            .cte("peers")
+        status = FriendRequest.status
+        relationship = case(
+            (status == "accepted", "friend"),
+            (and_(status == "pending", sender == uid), "outgoing"),
+            (status == "pending", "incoming"),
+            else_="none",
         )
+        pair = or_(
+            and_(sender == uid, receiver == User.id),
+            and_(receiver == uid, sender == User.id),
+        )
+        matches = select(User.id, relationship.label("relation")).outerjoin(
+            FriendRequest, pair
+        ).where(User.id != uid)
+        if term is None:
+            matches = matches.where(status == "accepted")
+        else:
+            matches = matches.where(or_(
+                User.username.istartswith(term, autoescape=True),
+                User.full_name.icontains(term, autoescape=True),
+            ))
+        peers = matches.cte("peers")
         page = page_query(
-            select(User.id).join(peers, peers.c.id == User.id),
+            select(User.id, peers.c.relation).join(peers, peers.c.id == User.id),
             User.username, User.id, limit=limit, offset=offset,
         ).subquery()
         # Отдельная строка счётчика сохраняет total даже за концом списка.
@@ -75,12 +92,14 @@ class FriendsRepository:
             .limit(1).correlate(User).scalar_subquery()
         )
         query = (
-            select(count.c.total, User, UserBook, Book)
+            select(count.c.total, User, page.c.relation, UserBook, Book)
             .select_from(count).outerjoin(page, true())
             .outerjoin(User, User.id == page.c.id)
-            .outerjoin(UserBook, UserBook.id == current)
+            .outerjoin(UserBook, and_(page.c.relation == "friend", UserBook.id == current))
             .outerjoin(Book, Book.id == UserBook.book_id)
             .order_by(User.username, User.id)
         )
         rows = (await self.session.execute(query)).all()
-        return rows[0][0], [(u, e, b) for _, u, e, b in rows if u is not None]
+        return rows[0][0], [
+            (u, relation, e, b) for _, u, relation, e, b in rows if u is not None
+        ]

@@ -26,6 +26,21 @@ async def test_send_conflict(status: str, code: ErrorCode) -> None:
 
 async def test_empty_friend_page_retains_total() -> None:
     repo = MagicMock()
-    repo.accepted = AsyncMock(return_value=(4, []))
+    repo.profiles = AsyncMock(return_value=(4, []))
     page = await FriendsService(repo, MagicMock()).friends(User(id=uuid4()), 10, 4)
     assert page.total == 4 and page.items == [] and page.offset == 4
+
+
+async def test_search_hides_private_reading() -> None:
+    from app.models import Book, UserBook
+    from app.schemas.auth import UserPublic
+
+    repo, auth = MagicMock(), MagicMock()
+    auth.public_profile.return_value = UserPublic(
+        id=uuid4(), username="reader", full_name="", avatar_url=None
+    )
+    repo.profiles = AsyncMock(return_value=(1, [
+        (User(), "incoming", UserBook(), Book())
+    ]))
+    page = await FriendsService(repo, auth).profiles(User(id=uuid4()), 10, 0, "rea")
+    assert page.items[0].current_book is None

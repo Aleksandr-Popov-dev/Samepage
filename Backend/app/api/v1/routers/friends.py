@@ -1,24 +1,15 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Query, Response
 
-from app.api.dependencies.auth import Auth, CurrentUser
-from app.api.dependencies.session import Session
-from app.repositories.friends import FriendsRepository
+from app.api.dependencies.auth import CurrentUser
+from app.api.dependencies.friends import Friends
 from app.schemas.common import ErrorResponse, Page, Pagination
 from app.schemas.friends import FriendInfo, Invitation, RequestInfo, RequestQuery
-from app.services.friends import FriendsService
 
 router = APIRouter(prefix="/friends", tags=["friends"])
 errors = {code: {"model": ErrorResponse} for code in (401, 404, 409, 422)}
-
-
-async def service(session: Session, auth: Auth) -> FriendsService:
-    return FriendsService(FriendsRepository(session), auth)
-
-
-Friends = Annotated[FriendsService, Depends(service)]
 
 
 @router.get("/requests", responses={code: errors[code] for code in (401, 422)})

@@ -1,7 +1,7 @@
 from typing import Literal
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from app.schemas.auth import UserPublic
 from app.schemas.common import ApiModel, Pagination, UTCDateTime
@@ -35,3 +35,16 @@ class FriendBook(ApiModel):
 class FriendInfo(ApiModel):
     user: UserPublic
     current_book: FriendBook | None
+
+
+class SearchQuery(Pagination):
+    q: str = Field(min_length=1, max_length=100, pattern=r"^[^\x00]*$")
+
+    @field_validator("q", mode="before")
+    @classmethod
+    def normalize(cls, value: str) -> str:
+        return value.strip().removeprefix("@").strip()
+
+
+class UserProfile(FriendInfo):
+    relationship: Literal["friend", "incoming", "outgoing", "none"]

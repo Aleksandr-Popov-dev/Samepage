@@ -165,3 +165,41 @@ async def test_friend_list_after_response(
         ))
     current = (await client.get(path)).json()["items"][0]["current_book"]
     assert current["book_id"] == str(b) and current["progress"] == 0.25
+
+
+SEARCH = "/api/v1/users/search"
+
+
+async def test_search(
+    app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient
+) -> None:
+    a, b = users
+    suffix = a.hex[:10]
+    async with app.state.session_factory.begin() as session:
+        me, peer = await session.get(User, a), await session.get(User, b)
+        me.full_name = peer.full_name = f"Тест АнНа%{suffix}"
+        peer.username = f"User_{suffix}"
+    for params in [{}, {"q": ""}, {"q": " @ "}, {"q": "a" * 101}, {"q": " " }]:
+        assert (await client.get(SEARCH, params=params)).status_code == 422
+    for term in [f" @uSER_{suffix} ", f"нА%{suffix}", f"%{suffix}", "@" + "User_" + suffix]:
+        result = (await client.get(SEARCH, params={"q": term})).json()
+        assert result["total"] == 1
+        item = result["items"][0]
+        assert item["user"]["id"] == str(b) and item["relationship"] == "none"
+        assert "email" not in item["user"] and item["current_book"] is None
+    for term in [f"ser_{suffix}", f"User%{suffix}", f"Анн_{suffix}", "@@User_" + suffix]:
+        result = (await client.get(SEARCH, params={"q": term})).json()
+        assert result["total"] == 0
+    body = {"username": "User_" + suffix}
+    for action in ("reject", "accept"):
+        row = (await client.post(URL, json=body)).json()
+        result = await client.get(SEARCH, params={"q": body["username"]})
+        assert result.json()["items"][0]["relationship"] == "outgoing"
+        result = await client.get(SEARCH, params={"q": a.hex}, headers=headers(app, b))
+        assert result.json()["items"][0]["relationship"] == "incoming"
+        await client.post(f"{URL}/{row['id']}/{action}", headers=headers(app, b))
+        result = await client.get(SEARCH, params={"q": body["username"]})
+        expected = "friend" if action == "accept" else "none"
+        assert result.json()["items"][0]["relationship"] == expected
+    page = await client.get(SEARCH, params={"q": body["username"], "offset": 1})
+    assert page.json()["items"] == [] and page.json()["total"] == 1
