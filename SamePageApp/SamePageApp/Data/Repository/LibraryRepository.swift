@@ -126,6 +126,13 @@ extension LibraryRepository: LibraryListRepositoryProtocol {
 }
 
 extension LibraryRepository: LibraryActionRepositoryProtocol {
+    func deleteBook(_ id: UUID, userID: UUID) async throws {
+        let request = APIRequest(
+            method: .delete, path: "me/library/\(id)", expectedStatuses: [204, 404], userID: userID
+        )
+        try await client.send(request)
+    }
+
     func changeStatus(_ id: UUID, userID: UUID, status: LibraryBookStatus) async throws -> LibraryItem {
         let request = APIRequest(
             method: .patch, path: "me/library/\(id)", body: ["status": status.rawValue], userID: userID

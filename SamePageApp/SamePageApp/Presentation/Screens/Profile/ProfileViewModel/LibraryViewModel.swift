@@ -20,6 +20,7 @@ final class LibraryViewModel: ObservableObject {
     // MARK: - Dependencies
 
     private let open: OpenLibraryBookUseCase
+    private let remove: DeleteLibraryBookUseCase
     private let change: ChangeLibraryStatusUseCase
     private let load: LoadLibraryUseCase
     private var visible = false
@@ -29,7 +30,11 @@ final class LibraryViewModel: ObservableObject {
 
     // MARK: - Init
 
-    init(load: LoadLibraryUseCase, open: OpenLibraryBookUseCase, change: ChangeLibraryStatusUseCase) {
+    init(
+        load: LoadLibraryUseCase, open: OpenLibraryBookUseCase,
+        change: ChangeLibraryStatusUseCase, remove: DeleteLibraryBookUseCase
+    ) {
+        self.remove = remove
         self.open = open
         self.change = change
         self.load = load
@@ -69,7 +74,7 @@ final class LibraryViewModel: ObservableObject {
         menu = item
     }
 
-    func perform(_ status: LibraryBookStatus, reader: BookViewModel, main: MainViewModel) async {
+    func perform(_ action: LibraryAction, reader: BookViewModel, main: MainViewModel) async {
         guard performing == nil, let item = menu else { return }
         let current = generation
         performing = item.id
@@ -84,7 +89,13 @@ final class LibraryViewModel: ObservableObject {
         do {
             await reader.prepareLibraryAction()
             guard current == generation else { return }
-            if status == .reading {
+            switch action {
+            case .delete:
+                let localID = try await remove.execute(item)
+                guard current == generation else { return }
+                if let localID { reader.closeLibraryBook(localID) }
+                removeItem(item.id)
+            case .status(.reading):
                 guard let style = reader.readingStyle else { throw APIError.unavailable }
                 let result = try await open.execute(item, style: style, local: reader.book, layout: reader.pagination)
                 if let result {
@@ -94,7 +105,7 @@ final class LibraryViewModel: ObservableObject {
                     reader.showReader()
                 }
                 main.select(.book)
-            } else {
+            case .status(let status):
                 let (updated, localID) = try await change.execute(item, status: status)
                 guard current == generation else { return }
                 if let localID { reader.applyLibraryStatus(status, localID: localID) }
@@ -107,13 +118,16 @@ final class LibraryViewModel: ObservableObject {
 
     // MARK: - Private Methods
 
-    private func apply(_ updated: LibraryItem) {
+    private func removeItem(_ id: UUID) {
         for status in LibraryBookStatus.allCases {
-            sections[status]?.removeAll { $0.id == updated.id }
+            sections[status]?.removeAll { $0.id == id }
         }
-        sections[updated.status, default: []].insert(updated, at: 0)
     }
 
+    private func apply(_ updated: LibraryItem) {
+        removeItem(updated.id)
+        sections[updated.status, default: []].insert(updated, at: 0)
+    }
 
     private func refreshIfNeeded() {
         guard visible, dirty, loading == false, performing == nil else { return }

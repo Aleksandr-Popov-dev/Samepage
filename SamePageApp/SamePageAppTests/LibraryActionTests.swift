@@ -31,7 +31,8 @@ struct LibraryActionTests {
         let library = LibraryViewModel(
             load: LoadLibraryUseCase(repository: repo),
             open: OpenLibraryBookUseCase(repository: repo, paginate: paginate),
-            change: ChangeLibraryStatusUseCase(repository: repo)
+            change: ChangeLibraryStatusUseCase(repository: repo),
+            remove: DeleteLibraryBookUseCase(repository: repo)
         )
         return (library, reader)
     }
@@ -67,7 +68,7 @@ struct LibraryActionTests {
         func act(_ from: LibraryBookStatus, _ to: LibraryBookStatus) async {
             main.select(.profile)
             library.present(item(from))
-            await library.perform(to, reader: reader, main: main)
+            await library.perform(.status(to), reader: reader, main: main)
         }
         await act(.postponed, .reading)
         #expect(main.selected == .book && reader.pagination?.position.currentPage == 4)
@@ -100,17 +101,67 @@ struct LibraryActionTests {
         let pos = ReadingPosition(currentPage: 2, totalPages: 10)
         _ = try await local.replace(old, position: pos, status: .reading)
         library.present(item(.reading))
-        let task = Task { await library.perform(.reading, reader: reader, main: main) }
+        let task = Task { await library.perform(.status(.reading), reader: reader, main: main) }
         for _ in 0..<100 {
             if calls == 1 { break }
             try await Task.sleep(for: .milliseconds(5))
         }
         library.present(item(.postponed))
-        await library.perform(.finished, reader: reader, main: main)
+        await library.perform(.status(.finished), reader: reader, main: main)
         gate.continuation.finish()
         await task.value
         #expect(main.selected == .profile && calls == 1 && library.actionError != nil)
         #expect(try await local.load()?.book == old)
         #expect(try await local.load()?.position == pos)
+    }
+}
+
+extension LibraryActionTests {
+    @Test(arguments: [204, 404, 500])
+    func deletionResponses(_ status: Int) async throws {
+        let main = MainViewModel()
+        let (library, reader) = await models { request in
+            let url = try #require(request.url)
+            #expect(request.httpMethod == "DELETE")
+            #expect(url.path == "/me/library/" + id.uuidString)
+            let http = try #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil))
+            return (Data(), http)
+        }
+        let book = Book(id: UUID(), title: "Книга", author: "", language: "ru", formatVersion: 1,
+                        chapters: [Chapter(id: 1, title: "", text: "Текст")])
+        let style = PageStyle(size: CGSize(width: 375, height: 720))
+        let pages = try await PaginationServiceStub().paginate(book, style: style)
+        let layout = try #require(BookPagination(bookID: book.id, pages: pages, progress: 0.5))
+        _ = try await local.replace(book, position: layout.position, status: .reading)
+        try local.storage.savePair(bookID: book.id, userID: user.user.id, serverBookID: id)
+        reader.displayLibraryBook(book, layout: layout)
+        library.configurePreview(items: [item(.reading)], loading: false, error: nil)
+        library.present(item(.reading))
+        await library.perform(.delete, reader: reader, main: main)
+        if status == 500 {
+            #expect(library.items.count == 1 && library.actionError != nil)
+            #expect(reader.book == book && reader.pagination?.position == layout.position)
+            #expect(try await local.load()?.book == book)
+        } else {
+            #expect(library.items.isEmpty && library.actionError == nil)
+            #expect(reader.book == nil && reader.pagination == nil)
+            #expect(try await local.load() == nil)
+        }
+    }
+
+    @Test(arguments: [true, false])
+    func ignoresUnrelatedPair(_ sameUser: Bool) async throws {
+        let (library, reader) = await models { request in
+            let url = try #require(request.url)
+            let http = try #require(HTTPURLResponse(url: url, statusCode: 204, httpVersion: nil, headerFields: nil))
+            return (Data(), http)
+        }
+        let book = Book(id: id, title: "Книга", author: "", language: "ru", formatVersion: 1,
+                        chapters: [Chapter(id: 1, title: "", text: "Текст")])
+        _ = try await local.replace(book, position: ReadingPosition(currentPage: 0, totalPages: 4), status: .reading)
+        try local.storage.savePair(bookID: id, userID: sameUser ? user.user.id : UUID(), serverBookID: sameUser ? UUID() : id)
+        library.present(item(.reading))
+        await library.perform(.delete, reader: reader, main: MainViewModel())
+        #expect(try await local.load()?.book == book)
     }
 }

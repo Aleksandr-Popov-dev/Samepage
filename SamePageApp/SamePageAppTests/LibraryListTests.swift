@@ -35,7 +35,8 @@ struct LibraryListTests {
         let model = LibraryViewModel(
             load: LoadLibraryUseCase(repository: repo),
             open: OpenLibraryBookUseCase(repository: repo, paginate: PaginateBookUseCase(service: PaginationService())),
-            change: ChangeLibraryStatusUseCase(repository: repo)
+            change: ChangeLibraryStatusUseCase(repository: repo),
+            remove: DeleteLibraryBookUseCase(repository: repo)
         )
         model.setVisible(true)
         await model.task?.value

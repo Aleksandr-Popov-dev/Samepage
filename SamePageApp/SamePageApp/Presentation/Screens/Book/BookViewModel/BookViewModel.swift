@@ -443,17 +443,25 @@ extension BookViewModel {
                 pagination = BookPagination(bookID: localID, pages: layout.pages, progress: 1)
             }
         } else if value == .postponed {
-            cancelDownload()
-            paginationTask?.cancel()
-            paginationTask = nil
-            isPaginating = false
-            savedPosition = nil
-            pagination = nil
-            book = nil
-            status = nil
-            errorMessage = nil
-            isPanelVisible = false
-            checkedLocalBook = true
+            closeLibraryBook(localID)
         }
+    }
+
+    func closeLibraryBook(_ localID: UUID) {
+        guard book?.id == localID else { return }
+        delayTask?.cancel()
+        delayTask = nil
+        syncPending = false
+        cancelDownload()
+        paginationTask?.cancel()
+        paginationTask = nil
+        isPaginating = false
+        savedPosition = nil
+        pagination = nil
+        book = nil
+        status = nil
+        errorMessage = nil
+        isPanelVisible = false
+        checkedLocalBook = true
     }
 }

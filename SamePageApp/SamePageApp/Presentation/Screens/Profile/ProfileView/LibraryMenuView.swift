@@ -2,34 +2,43 @@ import SwiftUI
 
 struct LibraryMenuView: View {
     @Environment(\.dismiss) private var dismiss
+    @State private var confirmsRemoval = false
     let item: LibraryItem
-    let perform: (LibraryBookStatus) -> Void
+    let perform: (LibraryAction) -> Void
 
     var body: some View {
         NavigationStack {
             List {
                 Text(item.title).font(.title2.bold())
-                Button("Читать", systemImage: "book") { perform(.reading) }
+                Button("Читать", systemImage: "book") { perform(.status(.reading)) }
                 NavigationLink {
                     Text("Выберите друга")
                 } label: {
                     Label("Порекомендовать", systemImage: "paperplane")
                 }
                 if item.status != .finished {
-                    Button("Прочитано", systemImage: "checkmark.circle") { perform(.finished) }
+                    Button("Прочитано", systemImage: "checkmark.circle") { perform(.status(.finished)) }
                         .accessibilityIdentifier("mark-finished")
                 }
                 if item.status != .postponed {
-                    Button("Отложенное", systemImage: "bookmark") { perform(.postponed) }
+                    Button("Отложенное", systemImage: "bookmark") { perform(.status(.postponed)) }
                         .accessibilityIdentifier("mark-postponed")
                 }
-                Button("Удалить", systemImage: "trash", role: .destructive) {}.disabled(true)
+                Button("Удалить", systemImage: "trash", role: .destructive) {
+                    confirmsRemoval = true
+                }
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Закрыть", systemImage: "xmark") { dismiss() }
                 }
             }
+        }
+        .alert("Удалить книгу из библиотеки?", isPresented: $confirmsRemoval) {
+            Button("Отмена", role: .cancel) {}
+            Button("Удалить", role: .destructive) { perform(.delete) }
+        } message: {
+            Text("Прогресс чтения сбросится.")
         }
         .presentationDetents([.medium, .large])
     }
