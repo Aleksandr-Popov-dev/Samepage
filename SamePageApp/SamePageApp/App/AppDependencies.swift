@@ -35,6 +35,16 @@ struct AppDependencies {
         )
     }
 
+    func makeRecommendationViewModel() -> RecommendationViewModel {
+        let library = LibraryRepository(client: client, sessions: sessions, storage: currentBook.storage)
+        return RecommendationViewModel(
+            library: LoadLibraryUseCase(repository: library),
+            friends: LoadRecipientsUseCase(repository: FriendsRepository(client: client)),
+            importer: ImportBookUseCase(repository: BookRepository(parser: EpubParserService())),
+            send: SendRecommendationUseCase(repository: RecommendationRepository(client: client))
+        )
+    }
+
     func makeOtherProfileViewModel() -> OtherProfileViewModel {
         let repository = FriendsRepository(client: client)
         let library = LibraryRepository(client: client, sessions: sessions, storage: currentBook.storage)

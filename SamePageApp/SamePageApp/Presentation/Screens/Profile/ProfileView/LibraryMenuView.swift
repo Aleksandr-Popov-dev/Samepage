@@ -12,7 +12,7 @@ struct LibraryMenuView: View {
                 Text(item.title).font(.title2.bold())
                 Button("Читать", systemImage: "book") { perform(.status(.reading)) }
                 NavigationLink {
-                    Text("Выберите друга")
+                    RecommendationView(choice: .friendFor(item)) { dismiss() }
                 } label: {
                     Label("Порекомендовать", systemImage: "paperplane")
                 }

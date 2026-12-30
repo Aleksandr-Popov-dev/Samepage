@@ -22,7 +22,14 @@ struct TabNavigationView: View {
             } else if window == .folder {
                 FolderUploadView().task { await folder.open() }
             } else {
-                AccountSheetView(window: window, viewModel: viewModel)
+                if window == .chooseBook, let user = other.profile?.user {
+                    NavigationStack {
+                        RecommendationView(choice: .bookFor(user)) { viewModel.present(nil) }
+                    }
+                    .presentationDetents([.medium, .large])
+                } else {
+                    AccountSheetView(window: window, viewModel: viewModel)
+                }
             }
         }
         .alert("Удалить из друзей?", isPresented: Binding(
