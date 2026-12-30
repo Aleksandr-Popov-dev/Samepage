@@ -59,3 +59,7 @@ class ProgressUpdate(ApiModel):
 
 class StatusUpdate(ApiModel):
     status: Literal["finished", "postponed"]
+
+
+class AddFromLibrary(ApiModel):
+    status: Literal["reading", "postponed"]

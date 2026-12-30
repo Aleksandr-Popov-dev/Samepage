@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.domain.errors import DomainError, ErrorCode
 from app.models import Book, UserBook
 from app.repositories.library import LibraryRepository
-from app.schemas.library import LibraryQuery, LibraryUpload, ProgressUpdate, StatusUpdate
+from app.schemas.library import AddFromLibrary, LibraryQuery, LibraryUpload, ProgressUpdate, StatusUpdate
 from app.services.library import LibraryService
 
 
@@ -146,3 +146,14 @@ async def test_other_library_excludes_self(repo: MagicMock) -> None:
         await LibraryService(repo).list_entries(uid, LibraryQuery(status="reading"), viewer=uid)
     assert error.value.code == ErrorCode.USER_NOT_FOUND
     repo.list_entries.assert_not_called()
+
+
+async def test_missing_source_does_not_change_library(repo: MagicMock) -> None:
+    repo.entry_for_update.return_value = None
+    with pytest.raises(DomainError) as error:
+        await LibraryService(repo).add_from_library(
+            uuid4(), uuid4(), uuid4(), AddFromLibrary(status="reading")
+        )
+    assert error.value.code == ErrorCode.BOOK_NOT_FOUND
+    repo.find_entry.assert_not_called()
+    repo.save.assert_not_called()

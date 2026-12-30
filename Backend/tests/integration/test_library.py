@@ -633,3 +633,46 @@ async def test_public_profile_and_shelves(
     assert after["current_book"]["book_id"] == item["book_id"]
     assert after["current_book"]["progress"] == item["progress"]
     assert (await client.get(f"/api/v1/books/{item['book_id']}/content")).status_code == 404
+
+
+async def test_take_shared_book(
+    app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient
+) -> None:
+    a, b = users
+    other = headers(app, b)
+    body = {**payload(), "progress": 0.76}
+    original = (await client.post(URL, json=body, headers=other)).json()
+    path = f"/api/v1/users/{b}/library/{body['id']}"
+    content = f"/api/v1/books/{body['id']}/content"
+    read = {"status": "reading"}
+    for uid in (a, uuid4()):
+        result = await client.post(f"/api/v1/users/{uid}/library/{body['id']}", json=read)
+        assert result.status_code == 404
+    assert (await client.post(path, json={"status": "finished"})).status_code == 422
+    assert (await client.get(content)).status_code == 404
+    results = await asyncio.gather(client.post(path, json=read), client.post(path, json=read))
+    assert sorted(r.status_code for r in results) == [200, 201]
+    for response in results:
+        assert response.json()["progress"] == 0
+        assert response.json()["book_id"] == body["id"]
+    saved = (await client.get(URL + "/current", headers=other)).json()
+    assert saved["progress"] == 0.76 and saved["updated_at"] == original["updated_at"]
+    assert (await client.delete(f"{URL}/{body['id']}", headers=other)).status_code == 204
+    assert (await client.post(path, json=read)).status_code == 404
+    assert (await client.get(content)).json()["chapters"] == body["chapters"]
+
+
+async def test_take_duplicate_preserves_personal_id(
+    app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient
+) -> None:
+    own, other = payload(), payload()
+    await client.post(URL, json={**own, "progress": 0.45})
+    await client.post(URL, headers=headers(app, users[1]), json={**other, "progress": 0.78})
+    path = f"/api/v1/users/{users[1]}/library/{other['id']}"
+    for status in ("postponed", "reading"):
+        result = await client.post(path, json={"status": status})
+        assert result.status_code == 200 and result.json()["status"] == status
+        assert result.json()["book_id"] == own["id"] and result.json()["progress"] == 0.45
+    await client.patch(f"{URL}/{own['id']}", json={"status": "finished"})
+    assert (await client.post(path, json={"status": "reading"})).json()["progress"] == 0
+    assert (await client.get(f"/api/v1/books/{other['id']}/content")).status_code == 404

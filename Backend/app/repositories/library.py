@@ -27,6 +27,7 @@ class LibraryRepository:
                 or_(UserBook.book_id == book_id, UserBook.dedup_key == dedup_key),
             )
             .order_by((UserBook.book_id == book_id).desc())
+            .with_for_update(of=UserBook)
             .limit(1)
         )
         row = (await self.session.execute(query)).first()

@@ -8,6 +8,7 @@ from app.models import Book, BookContent, UserBook
 from app.repositories.library import LibraryRepository
 from app.schemas.common import Page
 from app.schemas.library import (
+    AddFromLibrary,
     LibraryQuery,
     BookContentResponse,
     LibraryItem,
@@ -137,13 +138,42 @@ class LibraryService:
             if result is None:
                 raise LibraryBookNotFound()
             book, entry = result
-            if body.status == BookStatus.FINISHED:
-                entry.progress = 1.0
-            elif entry.status == BookStatus.FINISHED:
-                entry.progress = 0.0
-            entry.status = body.status
-            entry.updated_at = datetime.now(UTC)
+            self._transition(entry, body.status)
             return self._item(book, entry)
+
+    @staticmethod
+    def _transition(entry: UserBook, status: str) -> None:
+        if status == BookStatus.FINISHED:
+            entry.progress = 1.0
+        elif entry.status == BookStatus.FINISHED:
+            entry.progress = 0.0
+        entry.status = status
+        entry.updated_at = datetime.now(UTC)
+
+    async def add_from_library(
+        self, viewer: UUID, owner: UUID, book_id: UUID, body: AddFromLibrary
+    ) -> tuple[LibraryItem, bool]:
+        if viewer == owner:
+            raise DomainError(ErrorCode.USER_NOT_FOUND)
+        async with self.repository.session.begin():
+            # Одинаковый порядок блокировок для встречных добавлений.
+            for uid in sorted((viewer, owner)):
+                await self.repository.lock_owner(uid)
+            source = await self.repository.entry_for_update(owner, book_id)
+            if source is None:
+                raise DomainError(ErrorCode.BOOK_NOT_FOUND)
+            book, original = source
+            existing = await self.repository.find_entry(viewer, book.id, original.dedup_key)
+            if existing is not None:
+                own_book, entry = existing
+                self._transition(entry, body.status)
+                return self._item(own_book, entry), False
+            entry = UserBook(
+                user_id=viewer, book_id=book.id, dedup_key=original.dedup_key,
+                status=body.status, progress=0.0, updated_at=datetime.now(UTC),
+            )
+            await self.repository.save(entry, None)
+            return self._item(book, entry), True
 
     async def delete_book(self, user_id: UUID, book_id: UUID) -> None:
         async with self.repository.session.begin():

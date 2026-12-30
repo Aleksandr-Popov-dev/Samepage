@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Query, UploadFile
+from fastapi import APIRouter, Query, Response, UploadFile
 
 from app.api.dependencies.auth import Auth, CurrentUser
 from app.api.dependencies.friends import Friends
@@ -10,7 +10,7 @@ from app.domain.avatar import MAX_AVATAR_BYTES
 from app.schemas.auth import UpdateProfile, UserMe
 from app.schemas.common import ErrorResponse, Page
 from app.schemas.friends import SearchQuery, UserProfile
-from app.schemas.library import LibraryItem, LibraryQuery
+from app.schemas.library import AddFromLibrary, LibraryItem, LibraryQuery
 
 router = APIRouter(
     prefix="/users", tags=["users"], responses={401: {"model": ErrorResponse}}
@@ -56,3 +56,17 @@ async def other_library(
     query: Annotated[LibraryQuery, Query()],
 ) -> Page[LibraryItem]:
     return await library.list_entries(user_id, query, viewer=user.id)
+
+
+@router.post(
+    "/{user_id}/library/{book_id}",
+    responses={201: {"model": LibraryItem}, 404: {"model": ErrorResponse}},
+)
+async def add_from_library(
+    user_id: UUID, book_id: UUID, body: AddFromLibrary,
+    user: CurrentUser, library: Library, response: Response,
+) -> LibraryItem:
+    item, created = await library.add_from_library(user.id, user_id, book_id, body)
+    if created:
+        response.status_code = 201
+    return item
