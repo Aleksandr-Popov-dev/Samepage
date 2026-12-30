@@ -1,14 +1,17 @@
 from collections.abc import Awaitable, Callable
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.routing import APIRoute
 from starlette.types import Message
 
 from app.api.dependencies.auth import CurrentUser
 from app.api.dependencies.library import Library
-from app.schemas.common import ErrorResponse
-from app.schemas.library import LibraryItem, LibraryUpload, ProgressUpdate, UploadResult
+from app.schemas.common import ErrorResponse, Page
+from app.schemas.library import (
+    LibraryItem, LibraryQuery, LibraryUpload, ProgressUpdate, UploadResult,
+)
 
 
 class BookUploadRoute(APIRoute):
@@ -50,6 +53,15 @@ router = APIRouter(tags=["library"], route_class=BookUploadRoute)
 )
 async def current_book(user: CurrentUser, service: Library) -> LibraryItem:
     return await service.current_book(user.id)
+
+
+@router.get(
+    "/me/library", responses={code: {"model": ErrorResponse} for code in (401, 422)}
+)
+async def library_list(
+    query: Annotated[LibraryQuery, Query()], user: CurrentUser, service: Library
+) -> Page[LibraryItem]:
+    return await service.list_entries(user.id, query)
 
 
 @router.post(

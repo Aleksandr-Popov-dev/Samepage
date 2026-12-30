@@ -4,9 +4,13 @@ from uuid import UUID
 from pydantic import Field, StrictInt
 
 from app.domain.book_status import BookStatus
-from app.schemas.common import ApiModel, UTCDateTime
+from app.schemas.common import ApiModel, Pagination, UTCDateTime
 
 BookString = Annotated[str, Field(pattern=r"^[^\x00]*$")]
+
+
+class LibraryQuery(Pagination):
+    status: BookStatus
 
 
 class Chapter(ApiModel):

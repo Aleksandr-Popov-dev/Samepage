@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.domain.errors import DomainError, ErrorCode
 from app.models import Book, UserBook
 from app.repositories.library import LibraryRepository
-from app.schemas.library import LibraryUpload, ProgressUpdate
+from app.schemas.library import LibraryQuery, LibraryUpload, ProgressUpdate
 from app.services.library import LibraryService
 
 
@@ -102,3 +102,12 @@ async def test_progress_locks_own_entry_and_finishes(repo: MagicMock) -> None:
     with pytest.raises(DomainError) as error:
         await LibraryService(repo).update_progress(uid, book.id, body)
     assert error.value.code == ErrorCode.BOOK_NOT_FOUND
+
+
+async def test_empty_library_page(repo: MagicMock) -> None:
+    user_id = uuid4()
+    repo.list_entries.return_value = [], 7
+    query = LibraryQuery(status="reading", offset=10)
+    page = await LibraryService(repo).list_entries(user_id, query)
+    repo.list_entries.assert_awaited_once_with(user_id, "reading", 50, 10)
+    assert page.items == [] and page.total == 7 and page.offset == 10

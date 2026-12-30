@@ -490,3 +490,30 @@ async def test_progress_validation(client: AsyncClient) -> None:
         assert (await client.put(path, json=request)).status_code == 422
     client.headers.clear()
     assert (await client.put(path, json=body)).status_code == 401
+
+
+async def test_list_by_status(
+    app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient
+) -> None:
+    for params in [{}, {"status": "other"}, {"status": "reading", "limit": 101}]:
+        assert (await client.get(URL, params=params)).status_code == 422
+    for i, status in enumerate(["reading", "finished", "postponed", "reading"]):
+        body = dict(payload(), title=str(i), status=status,
+                    updated_at=f"2026-01-0{i + 1}T00:00:00Z")
+        assert (await client.post(URL, json=body)).status_code == 201
+    await client.post(URL, json=payload(), headers=headers(app, users[1]))
+    for status, titles in [
+        ("reading", ["3", "0"]), ("finished", ["1"]), ("postponed", ["2"])
+    ]:
+        for index in range(len(titles) + 1):
+            params = {"status": status, "limit": 1, "offset": index}
+            page = (await client.get(URL, params=params)).json()
+            assert page["total"] == len(titles)
+            assert page["limit"] == 1 and page["offset"] == index
+            assert [b["title"] for b in page["items"]] == titles[index:index + 1]
+            for item in page["items"]:
+                assert set(item) == {
+                    "book_id", "title", "author", "language",
+                    "status", "progress", "updated_at",
+                }
+                assert item["status"] == status

@@ -1,10 +1,11 @@
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Book, BookContent, Recommendation, User, UserBook
+from app.repositories.pagination import page_query
 
 
 class LibraryRepository:
@@ -31,6 +32,22 @@ class LibraryRepository:
         )
         row = (await self.session.execute(query)).first()
         return (row.Book, row.UserBook) if row else None
+
+    async def list_entries(
+        self, user_id: UUID, status: str, limit: int, offset: int
+    ) -> tuple[list[tuple[Book, UserBook]], int]:
+        filters = UserBook.user_id == user_id, UserBook.status == status
+        total = await self.session.scalar(
+            select(func.count()).select_from(UserBook).where(*filters)
+        )
+        query = page_query(
+            select(Book, UserBook)
+            .join(UserBook, UserBook.book_id == Book.id)
+            .where(*filters),
+            UserBook.updated_at.desc(), UserBook.id, limit=limit, offset=offset,
+        )
+        rows = await self.session.execute(query)
+        return [(row.Book, row.UserBook) for row in rows], total or 0
 
     async def latest_by_status(
         self, user_id: UUID, status: str

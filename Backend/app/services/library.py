@@ -5,7 +5,9 @@ from app.domain.dedup import make_dedup_key
 from app.domain.errors import DomainError, ErrorCode, LibraryBookNotFound
 from app.models import Book, BookContent, UserBook
 from app.repositories.library import LibraryRepository
+from app.schemas.common import Page
 from app.schemas.library import (
+    LibraryQuery,
     BookContentResponse,
     LibraryItem,
     LibraryUpload,
@@ -17,6 +19,18 @@ from app.schemas.library import (
 class LibraryService:
     def __init__(self, repository: LibraryRepository) -> None:
         self.repository = repository
+
+    async def list_entries(
+        self, user_id: UUID, query: LibraryQuery
+    ) -> Page[LibraryItem]:
+        async with self.repository.session.begin():
+            rows, total = await self.repository.list_entries(
+                user_id, query.status, query.limit, query.offset
+            )
+            return Page[LibraryItem](
+                items=[self._item(*row) for row in rows], total=total,
+                limit=query.limit, offset=query.offset,
+            )
 
     async def current_book(self, user_id: UUID) -> LibraryItem:
         async with self.repository.session.begin():
