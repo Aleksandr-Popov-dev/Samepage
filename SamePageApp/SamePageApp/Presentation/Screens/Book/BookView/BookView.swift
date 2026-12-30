@@ -7,7 +7,7 @@ struct BookView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            content
+            content(height: geometry.size.height)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .task(id: geometry.size) {
                     await viewModel.paginate(for: geometry.size)
@@ -23,53 +23,56 @@ struct BookView: View {
     // MARK: - States
 
     @ViewBuilder
-    private var content: some View {
+    private func content(height: CGFloat) -> some View {
         switch viewModel.state {
         case .empty:
-            VStack(spacing: 16) {
-                Image(systemName: "book.fill")
-                    .font(.system(size: 60))
-                    .foregroundStyle(.orange)
-                    .accessibilityHidden(true)
-                Text("Откройте книгу")
-                    .font(.title.bold())
-                Text("Выберите файл в формате EPUB в приложении „Файлы“, чтобы начать чтение.")
-                    .foregroundStyle(.secondary)
-                if viewModel.downloadFailed {
-                    Text("Не удалось загрузить книгу с сервера")
-                        .foregroundStyle(.red)
+            ScrollView {
+                VStack(spacing: 0) {
+                    Image(.landscape).resizable().scaledToFit()
+                        .frame(maxWidth: 284, maxHeight: min(203, height * 0.3))
+                        .accessibilityHidden(true).padding(.bottom, 25)
+                    Text("Откройте книгу").font(.system(size: 30, weight: .bold)).tracking(-0.88)
+                    Text("Выберите файл в формате EPUB в приложении „Файлы“, чтобы начать чтение.")
+                        .font(.system(size: 16)).lineSpacing(3).foregroundStyle(Theme.muted)
+                        .frame(maxWidth: 306).padding(.top, 12)
+                    chooseButton("Выбрать книгу").padding(.top, 29)
+                    if viewModel.downloadFailed {
+                        StatusMessage(text: "Не удалось загрузить книгу с сервера").padding(.top, 16)
+                    }
                 }
-                chooseButton("Выбрать книгу")
+                .frame(maxWidth: .infinity, minHeight: max(0, height - Theme.panelClearance))
+                .multilineTextAlignment(.center).padding(.horizontal, 26)
+                .padding(.bottom, Theme.panelClearance)
             }
-            .multilineTextAlignment(.center)
-            .padding(24)
+            .scrollBounceBehavior(.basedOnSize)
         case .loading:
             ProgressView("Загрузка книги…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay(alignment: .bottom) {
                     if viewModel.isDownloading {
-                        Text("Загружаем книгу с сервера…").padding(.bottom, 76)
+                        Text("Загружаем книгу с сервера…").font(.footnote).foregroundStyle(Theme.muted)
+                            .padding(.bottom, Theme.panelClearance)
                     }
                 }
         case .error(let message, let canReturn):
             VStack(spacing: 16) {
                 Image(systemName: "exclamationmark.triangle")
                     .font(.largeTitle)
-                    .foregroundStyle(.orange)
-                Text(message)
+                    .foregroundStyle(Theme.accent)
+                Text(message).foregroundStyle(Theme.error)
                 chooseButton("Выбрать другую книгу")
                 if canReturn {
                     Button("Вернуться к книге", action: viewModel.returnToBook)
                 }
             }
             .multilineTextAlignment(.center)
-            .padding(24)
+            .padding(.horizontal, 24).padding(.bottom, Theme.panelClearance)
         case .reading(let page, let counter):
             BookPageView(page: page)
                 .overlay(alignment: .bottom) {
                     Text(verbatim: counter)
                         .font(.system(size: 14))
-                        .foregroundStyle(.white)
+                        .monospacedDigit().foregroundStyle(Theme.muted)
                         .frame(height: page.style.footerHeight)
                 }
                 .contentShape(Rectangle())
@@ -80,11 +83,11 @@ struct BookView: View {
     }
 
     private func chooseButton(_ title: String) -> some View {
-        Button(title, systemImage: "folder") { showsImporter = true }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .tint(.orange)
-            .foregroundStyle(.black)
+        Button { showsImporter = true } label: {
+            Label(title, systemImage: "folder").frame(minWidth: 192)
+        }
+        .buttonStyle(ActionButtonStyle(wide: false))
+        .shadow(color: Theme.accent.opacity(0.1), radius: 16, y: 6)
     }
 }
 

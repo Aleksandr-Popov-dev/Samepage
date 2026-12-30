@@ -24,9 +24,7 @@ nonisolated struct PageStyle: Equatable, Sendable {
 
     func attributedText(_ text: String, kind: PageTextKind) -> NSAttributedString {
         let size = fontSize(for: kind)
-        let isChapter = kind == .chapterTitle
-        let font = CTFontCreateUIFontForLanguage(isChapter ? .emphasizedSystem : .system, size, nil)
-            ?? CTFontCreateWithName((isChapter ? "Helvetica-Bold" : "Helvetica") as CFString, size, nil)
+        let font = CTFontCreateWithName((kind == .body ? "Georgia" : "Georgia-Bold") as CFString, size, nil)
         return NSAttributedString(string: text, attributes: [
             NSAttributedString.Key(kCTFontAttributeName as String): font,
             NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true
@@ -36,7 +34,7 @@ nonisolated struct PageStyle: Equatable, Sendable {
     func fontSize(for kind: PageTextKind) -> CGFloat {
         switch kind {
         case .bookTitle: 28
-        case .chapterTitle: 26
+        case .chapterTitle: 22
         case .body: 18
         }
     }

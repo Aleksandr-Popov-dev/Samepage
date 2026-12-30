@@ -28,16 +28,13 @@ struct PaginationServiceTests {
         #expect(style.textBounds.maxY + style.footerHeight == style.size.height)
         for line in page.lines {
             let text = style.attributedText(line.text, kind: line.kind)
-            let system = try #require(CTFontCreateUIFontForLanguage(
-                line.kind == .chapterTitle ? .emphasizedSystem : .system, style.fontSize(for: line.kind), nil
-            ))
-            if line.kind == .chapterTitle {
-                #expect(CTFontGetSize(system) == 26)
-                #expect(CTFontGetSymbolicTraits(system).contains(.traitBold))
-            }
+            let name = line.kind == .body ? "Georgia" : "Georgia-Bold"
+            let size: CGFloat = line.kind == .bookTitle ? 28 : line.kind == .chapterTitle ? 22 : 18
+            let expectedFont = CTFontCreateWithName(name as CFString, size, nil)
+            #expect(CTFontCopyPostScriptName(expectedFont) as String == name)
             let key = NSAttributedString.Key(kCTFontAttributeName as String)
             let font = try #require(text.attribute(key, at: 0, effectiveRange: nil))
-            #expect(CFEqual(font as CFTypeRef, system))
+            #expect(CFEqual(font as CFTypeRef, expectedFont))
             let measured = CTLineCreateWithAttributedString(text)
             let width = CTLineGetTypographicBounds(measured, nil, nil, nil)
             if line.kind == .body {
