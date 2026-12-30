@@ -124,3 +124,30 @@ extension LibraryRepository: LibraryListRepositoryProtocol {
         return (items, page.total)
     }
 }
+
+extension LibraryRepository: LibraryActionRepositoryProtocol {
+    func changeStatus(_ id: UUID, userID: UUID, status: LibraryBookStatus) async throws -> LibraryItem {
+        let request = APIRequest(
+            method: .patch, path: "me/library/\(id)", body: ["status": status.rawValue], userID: userID
+        )
+        let dto = try await client.send(request, as: CurrentLibraryItemDTO.self)
+        guard dto.bookId == id, dto.status == status.rawValue, (0...1).contains(dto.progress),
+              let date = try? Date(dto.updatedAt, strategy: .iso8601) else { throw APIError.invalidResponse }
+        return LibraryItem(
+            id: id, title: dto.title, author: dto.author, language: dto.language,
+            status: status, progress: dto.progress, updatedAt: date
+        )
+    }
+
+    func finishLocal(_ source: BookSource, at date: Date) throws {
+        guard let user = source.userID, let server = source.serverBookID else { throw APIError.invalidResponse }
+        try storage.savePair(
+            bookID: source.id, userID: user, serverBookID: server,
+            applied: ReadingProgress(status: .finished, progress: 1, updatedAt: date)
+        )
+    }
+
+    func closeLocal(_ source: BookSource) throws {
+        try storage.close(bookID: source.id)
+    }
+}

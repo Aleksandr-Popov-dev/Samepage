@@ -37,7 +37,11 @@ struct AppDependencies {
 
     func makeLibraryViewModel() -> LibraryViewModel {
         let repo = LibraryRepository(client: client, sessions: sessions, storage: currentBook.storage)
-        return LibraryViewModel(load: LoadLibraryUseCase(repository: repo))
+        return LibraryViewModel(
+            load: LoadLibraryUseCase(repository: repo),
+            open: OpenLibraryBookUseCase(repository: repo, paginate: PaginateBookUseCase(service: PaginationService())),
+            change: ChangeLibraryStatusUseCase(repository: repo)
+        )
     }
 
     func makeFolderUploadViewModel() -> FolderUploadViewModel {

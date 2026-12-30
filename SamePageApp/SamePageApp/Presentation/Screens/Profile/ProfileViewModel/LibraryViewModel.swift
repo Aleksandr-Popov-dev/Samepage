@@ -10,11 +10,17 @@ final class LibraryViewModel: ObservableObject {
     @Published private(set) var loading = false
     @Published private(set) var error: String?
 
+    @Published private(set) var menu: LibraryItem?
+    @Published private(set) var performing: UUID?
+    @Published private(set) var actionError: String?
+
     var items: [LibraryItem] { sections[section.status] ?? [] }
     var hasLoaded: Bool { sections.isEmpty == false }
 
     // MARK: - Dependencies
 
+    private let open: OpenLibraryBookUseCase
+    private let change: ChangeLibraryStatusUseCase
     private let load: LoadLibraryUseCase
     private var visible = false
     private var dirty = true
@@ -23,7 +29,9 @@ final class LibraryViewModel: ObservableObject {
 
     // MARK: - Init
 
-    init(load: LoadLibraryUseCase) {
+    init(load: LoadLibraryUseCase, open: OpenLibraryBookUseCase, change: ChangeLibraryStatusUseCase) {
+        self.open = open
+        self.change = change
         self.load = load
     }
 
@@ -42,6 +50,9 @@ final class LibraryViewModel: ObservableObject {
     }
 
     func reset() {
+        menu = nil
+        performing = nil
+        actionError = nil
         generation = UUID()
         task?.cancel()
         task = nil
@@ -53,10 +64,59 @@ final class LibraryViewModel: ObservableObject {
         refreshIfNeeded()
     }
 
+    func present(_ item: LibraryItem?) {
+        guard performing == nil, loading == false || item == nil else { return }
+        menu = item
+    }
+
+    func perform(_ status: LibraryBookStatus, reader: BookViewModel, main: MainViewModel) async {
+        guard performing == nil, let item = menu else { return }
+        let current = generation
+        performing = item.id
+        actionError = nil
+        menu = nil
+        defer {
+            if current == generation {
+                performing = nil
+                refreshIfNeeded()
+            }
+        }
+        do {
+            await reader.prepareLibraryAction()
+            guard current == generation else { return }
+            if status == .reading {
+                guard let style = reader.readingStyle else { throw APIError.unavailable }
+                let result = try await open.execute(item, style: style, local: reader.book, layout: reader.pagination)
+                if let result {
+                    reader.displayLibraryBook(result.book, layout: result.layout)
+                    if current == generation { apply(result.item) }
+                } else {
+                    reader.showReader()
+                }
+                main.select(.book)
+            } else {
+                let (updated, localID) = try await change.execute(item, status: status)
+                guard current == generation else { return }
+                if let localID { reader.applyLibraryStatus(status, localID: localID) }
+                apply(updated)
+            }
+        } catch {
+            if current == generation && (error is CancellationError) == false { actionError = message(error) }
+        }
+    }
+
     // MARK: - Private Methods
 
+    private func apply(_ updated: LibraryItem) {
+        for status in LibraryBookStatus.allCases {
+            sections[status]?.removeAll { $0.id == updated.id }
+        }
+        sections[updated.status, default: []].insert(updated, at: 0)
+    }
+
+
     private func refreshIfNeeded() {
-        guard visible, dirty, loading == false else { return }
+        guard visible, dirty, loading == false, performing == nil else { return }
         dirty = false
         loading = true
         error = nil
@@ -64,7 +124,7 @@ final class LibraryViewModel: ObservableObject {
             do {
                 let snapshot = try await load.execute()
                 guard generation == self.generation else { return }
-                sections = snapshot
+                if performing == nil { sections = snapshot } else { dirty = true }
             } catch {
                 guard generation == self.generation else { return }
                 if error is CancellationError == false { self.error = message(error) }

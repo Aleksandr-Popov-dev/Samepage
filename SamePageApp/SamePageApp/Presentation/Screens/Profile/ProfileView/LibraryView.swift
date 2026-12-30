@@ -3,6 +3,9 @@ import SwiftUI
 struct LibraryView: View {
     @EnvironmentObject private var library: LibraryViewModel
 
+    @EnvironmentObject private var reader: BookViewModel
+    @EnvironmentObject private var main: MainViewModel
+
     var body: some View {
         VStack(spacing: 16) {
             HStack {
@@ -27,19 +30,33 @@ struct LibraryView: View {
                 Button("Повторить") { library.invalidate() }
             }
             if library.hasLoaded && library.items.isEmpty { Text("Пусто") }
+            if let error = library.actionError { Text(error).foregroundStyle(.red) }
             LazyVStack(spacing: 12) {
                 ForEach(library.items) { item in
-                    HStack {
-                        Text("\(item.percent)%").monospacedDigit()
-                        VStack(alignment: .leading) {
-                            Text(item.title).bold()
-                            if item.author.isEmpty == false { Text(item.author).foregroundStyle(.secondary) }
+                    Button { library.present(item) } label: {
+                        HStack {
+                            Text("\(item.percent)%").monospacedDigit()
+                            VStack(alignment: .leading) {
+                                Text(item.title).bold()
+                                if item.author.isEmpty == false { Text(item.author).foregroundStyle(.secondary) }
+                            }
+                            Spacer()
+                            if library.performing == item.id {
+                                ProgressView("Выполняется…")
+                            }
                         }
-                        Spacer()
+                        .padding()
+                        .background(.secondary.opacity(0.12), in: Capsule())
                     }
-                    .padding()
-                    .background(.secondary.opacity(0.12), in: Capsule())
+                    .buttonStyle(.plain)
+                    .disabled(library.performing != nil || library.loading)
+                    .accessibilityIdentifier("library-" + item.id.uuidString)
                 }
+            }
+        }
+        .sheet(item: Binding(get: { library.menu }, set: library.present)) { item in
+            LibraryMenuView(item: item) { status in
+                Task { await library.perform(status, reader: reader, main: main) }
             }
         }
         .onAppear { library.setVisible(true) }

@@ -32,7 +32,11 @@ struct LibraryListTests {
             return (Data(json.utf8), response)
         }
         let repo = LibraryRepository(client: client, sessions: sessions, storage: BookTestStorage.repository().storage)
-        let model = LibraryViewModel(load: LoadLibraryUseCase(repository: repo))
+        let model = LibraryViewModel(
+            load: LoadLibraryUseCase(repository: repo),
+            open: OpenLibraryBookUseCase(repository: repo, paginate: PaginateBookUseCase(service: PaginationService())),
+            change: ChangeLibraryStatusUseCase(repository: repo)
+        )
         model.setVisible(true)
         await model.task?.value
         #expect(requests == ["reading-0", "reading-100", "finished-0", "postponed-0"])

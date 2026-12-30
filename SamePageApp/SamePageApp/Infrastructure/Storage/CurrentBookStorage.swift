@@ -157,3 +157,23 @@ final class CurrentBookStorage {
         return newContext
     }
 }
+
+extension CurrentBookStorage {
+    func close(bookID: UUID) throws {
+        let context = try modelContext()
+        let current = try record(bookID: bookID, in: context)
+        let content = directory.appending(path: "content.json")
+        let backup = directory.appending(path: UUID().uuidString)
+        let files = FileManager.default
+        let exists = files.fileExists(atPath: content.path)
+        if exists { try files.moveItem(at: content, to: backup) }
+        context.delete(current)
+        do {
+            try save(context)
+        } catch {
+            if exists { try files.moveItem(at: backup, to: content) }
+            throw error
+        }
+        if exists { try? files.removeItem(at: backup) }
+    }
+}

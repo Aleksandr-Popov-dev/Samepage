@@ -400,3 +400,60 @@ extension BookViewModel {
     }
 }
 #endif
+
+// MARK: - Library
+
+extension BookViewModel {
+    var readingStyle: PageStyle? { pageStyle }
+
+    func prepareLibraryAction() async {
+        if delayTask != nil { requestSync() }
+        while let uploadTask { await uploadTask.value }
+    }
+
+    func displayLibraryBook(_ opened: Book, layout: BookPagination) {
+        cancelDownload()
+        restoreTask?.cancel()
+        restoreTask = nil
+        paginationTask?.cancel()
+        paginationTask = nil
+        isPaginating = false
+        checkedLocalBook = true
+        savedPosition = nil
+        syncAfterLayout = false
+        book = opened
+        pagination = layout
+        status = .reading
+        showReader()
+    }
+
+    func showReader() {
+        errorMessage = nil
+        isPanelVisible = false
+    }
+
+    func applyLibraryStatus(_ value: LibraryBookStatus, localID: UUID) {
+        guard book?.id == localID else { return }
+        delayTask?.cancel()
+        delayTask = nil
+        syncPending = false
+        if value == .finished {
+            status = .finished
+            if let layout = pagination {
+                pagination = BookPagination(bookID: localID, pages: layout.pages, progress: 1)
+            }
+        } else if value == .postponed {
+            cancelDownload()
+            paginationTask?.cancel()
+            paginationTask = nil
+            isPaginating = false
+            savedPosition = nil
+            pagination = nil
+            book = nil
+            status = nil
+            errorMessage = nil
+            isPanelVisible = false
+            checkedLocalBook = true
+        }
+    }
+}

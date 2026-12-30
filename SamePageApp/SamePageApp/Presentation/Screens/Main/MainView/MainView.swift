@@ -16,6 +16,8 @@ struct MainView: View {
             if let user = auth.session?.user {
                 AccountTabsView(selected: viewModel.selected)
                     .environmentObject(auth)
+                    .environmentObject(book)
+                    .environmentObject(viewModel)
                     .id(user.id)
             } else if viewModel.selected != .book {
                 AuthSessionView(viewModel: auth)
