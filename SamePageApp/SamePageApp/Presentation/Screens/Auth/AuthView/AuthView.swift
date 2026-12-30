@@ -6,17 +6,15 @@ struct AuthView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Image(systemName: "book.fill")
-                    .font(.largeTitle)
-                    .foregroundStyle(.orange)
+                Image(.appMark).resizable().frame(width: 57, height: 57)
+                    .padding(.bottom, 6)
                     .accessibilityLabel("SamePage")
                 Text(viewModel.isRegistering ? "Регистрация" : "Вход")
-                    .font(.largeTitle.bold())
+                    .font(.largeTitle.bold()).tracking(-1.15).padding(.bottom, 12)
                     .accessibilityAddTraits(.isHeader)
 
                 if viewModel.sessionExpired {
-                    Text("Сессия истекла, войдите снова.")
-                        .foregroundStyle(.red)
+                    StatusMessage(text: "Сессия истекла, войдите снова.")
                 }
                 fields
 
@@ -26,22 +24,26 @@ struct AuthView: View {
                     Text(viewModel.isLoading ? "Загрузка…" : (viewModel.isRegistering ? "Зарегистрироваться" : "Войти"))
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
+                .buttonStyle(ActionButtonStyle(wide: true))
+                .padding(.top, 5)
 
                 if let error = viewModel.errorMessage {
-                    Text(error)
-                        .foregroundStyle(.red)
+                    StatusMessage(text: error)
                 }
 
-                Button(
-                    viewModel.isRegistering ? "Уже есть аккаунт? Войти" : "Нет аккаунта? Зарегистрироваться",
-                    action: viewModel.toggleMode
-                )
-                .frame(maxWidth: .infinity)
+                Button(action: viewModel.toggleMode) {
+                    HStack(spacing: 5) {
+                        Text(viewModel.isRegistering ? "Уже есть аккаунт?" : "Нет аккаунта?").foregroundStyle(Theme.muted)
+                        Text(viewModel.isRegistering ? "Войти" : "Зарегистрироваться").foregroundStyle(Theme.accent)
+                    }
+                    .font(.system(size: 14))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .accessibilityLabel(viewModel.isRegistering ? "Уже есть аккаунт? Войти" : "Нет аккаунта? Зарегистрироваться")
             }
             .disabled(viewModel.isLoading)
-            .padding(24)
+            .padding(.horizontal, 28).padding(.vertical, 16)
+            .frame(maxWidth: 430)
         }
         .defaultScrollAnchor(.center, for: .alignment)
         .scrollDismissesKeyboard(.interactively)
@@ -54,17 +56,20 @@ struct AuthView: View {
                 text: Binding(get: { viewModel.account }, set: viewModel.setAccount)
             )
             .textContentType(viewModel.isRegistering ? .emailAddress : .username)
+            .keyboardType(viewModel.isRegistering ? .emailAddress : .asciiCapable)
+            .textFieldStyle(InputFieldStyle(icon: "envelope"))
 
             if viewModel.isRegistering {
                 TextField("Username", text: Binding(get: { viewModel.username }, set: viewModel.setUsername))
                     .textContentType(.username)
+                    .textFieldStyle(InputFieldStyle(icon: "person"))
             }
 
             SecureField("Пароль", text: Binding(get: { viewModel.password }, set: viewModel.setPassword))
                 .textContentType(viewModel.isRegistering ? .newPassword : .password)
+                .textFieldStyle(InputFieldStyle(icon: "lock"))
                 .onSubmit { Task { await viewModel.submit() } }
         }
-        .textFieldStyle(.roundedBorder)
         .keyboardType(.asciiCapable)
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()

@@ -22,6 +22,7 @@ struct MainView: View {
             } else if viewModel.selected != .book {
                 AuthSessionView(viewModel: auth)
                     .padding(.bottom, Theme.panelClearance)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(AccountBackground())
             }
         }

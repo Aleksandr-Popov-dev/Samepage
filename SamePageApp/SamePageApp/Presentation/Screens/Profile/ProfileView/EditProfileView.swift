@@ -11,43 +11,38 @@ struct EditProfileView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 20) {
-                    Text("Редактировать профиль").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                    if let image = model.preview {
-                        Image(decorative: image, scale: 1)
-                            .resizable().scaledToFill().frame(width: 84, height: 84).clipShape(Circle())
-                    } else {
-                        AvatarView(url: model.user.avatarURL, initials: model.user.initials)
-                    }
-                    PhotosPicker(selection: $item, matching: .images, preferredItemEncoding: .current) {
-                        Label("Изменить фото", systemImage: "camera")
-                    }
-                    .accessibilityLabel("Сменить аватар")
-                    TextField("Полное имя", text: Binding(get: { model.name }, set: model.setName))
-                        .textContentType(.name)
-                        .keyboardType(.asciiCapable)
-                        .textFieldStyle(.roundedBorder)
-                    if let error = model.error {
-                        Text(error).foregroundStyle(.red)
-                    }
-                    Button {
-                        Task { if await model.save() { dismiss() } }
-                    } label: {
-                        Text(model.busy ? "Загрузка…" : "Сохранить").frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
+        ScrollView {
+            VStack(spacing: 20) {
+                SheetHeader(title: "Редактировать профиль") { dismiss() }
+                if let image = model.preview {
+                    Image(decorative: image, scale: 1)
+                        .resizable().scaledToFill().frame(width: 74, height: 74).clipShape(Circle())
+                } else {
+                    AvatarView(url: model.user.avatarURL, initials: model.user.initials, size: 74)
                 }
-                .tint(.orange)
-                .padding()
-            }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Закрыть", systemImage: "xmark") { dismiss() }
+                PhotosPicker(selection: $item, matching: .images, preferredItemEncoding: .current) {
+                    Label("Изменить фото", systemImage: "camera")
                 }
+                .foregroundStyle(Theme.accent)
+                .accessibilityLabel("Сменить аватар")
+                TextField("Полное имя", text: Binding(get: { model.name }, set: model.setName))
+                    .textContentType(.name)
+                    .keyboardType(.asciiCapable)
+                    .textFieldStyle(InputFieldStyle(icon: "person", fill: .white.opacity(0.05)))
+                if let error = model.error {
+                    StatusMessage(text: error)
+                }
+                Button {
+                    Task { if await model.save() { dismiss() } }
+                } label: {
+                    Text(model.busy ? "Загрузка…" : "Сохранить").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(ActionButtonStyle(wide: true))
             }
+            .padding(22)
         }
+        .sheetSurface()
+        .presentationDetents([.medium, .large])
         .disabled(model.busy)
         .interactiveDismissDisabled(model.busy)
         .task(id: item) {

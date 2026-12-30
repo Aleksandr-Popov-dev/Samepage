@@ -6,20 +6,21 @@ struct ProfileHeaderView: View {
 
     var body: some View {
         HStack(spacing: 16) {
-            AvatarView(url: user.avatarURL, initials: user.initials)
+            AvatarView(url: user.avatarURL, initials: user.initials, size: 74)
             VStack(alignment: .leading, spacing: 6) {
                 if user.fullName.isEmpty == false {
-                    Text(user.fullName).font(.title2.bold())
+                    Text(user.fullName).font(.system(size: 21, weight: .bold))
                 }
-                Text("@\(user.username)").foregroundStyle(.orange)
+                Text("@\(user.username)").font(.system(size: 15)).foregroundStyle(Theme.peach)
             }
-            Spacer()
+            Spacer(minLength: 0)
             Button("Редактировать профиль", systemImage: "pencil", action: edit)
                 .labelStyle(.iconOnly)
-                .tint(.orange)
+                .foregroundStyle(Theme.accent).font(.system(size: 21, weight: .medium))
                 .frame(minWidth: 44, minHeight: 44)
-                .frame(maxHeight: .infinity, alignment: .bottom)
+                .alignmentGuide(VerticalAlignment.center) { _ in 7 }
         }
+        .padding(.vertical, 12)
     }
 }
 

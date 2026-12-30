@@ -77,6 +77,13 @@ struct TabNavigationView: View {
                             .task(id: target) { await other.refresh(viewer: viewer, target: target) }
                     }
                 case .profile:
+                    HStack {
+                        Text("Профиль").font(.largeTitle.bold()).tracking(-1.15).accessibilityAddTraits(.isHeader)
+                        Spacer()
+                        Button("Выйти", systemImage: "rectangle.portrait.and.arrow.right") {
+                            Task { await auth.signOut() }
+                        }.roundIcon()
+                    }
                     profile
                 }
             }
@@ -97,6 +104,7 @@ struct TabNavigationView: View {
             viewModel.rememberOffset(offset, for: route)
         }
         .navigationTitle(isFriend(route) ? "Профиль друга" : route.title)
+        .toolbar(route == .profile ? .hidden : .visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 switch route {
@@ -110,9 +118,7 @@ struct TabNavigationView: View {
                             }
                     }
                 case .profile:
-                    Button("Выйти", systemImage: "rectangle.portrait.and.arrow.right") {
-                        Task { await auth.signOut() }
-                    }
+                    EmptyView()
                 case .person:
                     if isFriend(route) {
                         Button("Удалить из друзей", systemImage: "trash") {
