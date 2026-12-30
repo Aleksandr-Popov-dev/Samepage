@@ -155,11 +155,6 @@ class AuthService:
     def profile(self, user: User) -> UserMe:
         return UserMe(email=user.email, **self.public_profile(user).model_dump())
 
-    async def others(self, user: User) -> list[UserPublic]:
-        async with self.repository.session.begin():
-            users = await self.repository.others(user.id)
-            return [self.public_profile(other) for other in users]
-
     def public_profile(self, user: User) -> UserPublic:
         avatar_url = None
         if user.avatar_path:

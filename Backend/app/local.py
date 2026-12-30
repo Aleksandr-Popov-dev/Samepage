@@ -4,16 +4,12 @@ import asyncio
 import logging
 import os
 
-from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.api.dependencies.auth import Auth, CurrentUser
 from app.core.config import Settings, database_url
 from app.core.security import hash_password, verify_password
 from app.db.session import create_engine
-from app.main import create_app
 from app.repositories.auth import AuthRepository
-from app.schemas.auth import UserPublic
 from app.services.auth import AuthService
 
 NAMES = ("bot01", "bot02")
@@ -32,16 +28,6 @@ def local_settings() -> Settings:
     ):
         raise RuntimeError("Нужна локальная база разработки Compose")
     return settings
-
-
-def create_local_app() -> FastAPI:
-    app = create_app(local_settings())
-
-    @app.get("/local/users", include_in_schema=False)
-    async def users(user: CurrentUser, auth: Auth) -> list[UserPublic]:
-        return await auth.others(user)
-
-    return app
 
 
 async def prepare(repo: AuthRepository, password: str) -> None:

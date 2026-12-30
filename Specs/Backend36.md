@@ -14,4 +14,4 @@ docker compose --env-file .env.docker -f compose.yaml -f compose.local.yaml exec
 unset BOT_PASSWORD
 ```
 
-Пароль ввести по AGENTS.md. Список доступен по GET /local/users с Bearer. Для отключения запустить обычный состав без дополнения командой `docker compose --env-file .env.docker up -d --wait`. Аккаунты сохраняются.
+Пароль ввести по AGENTS.md. С №41 временный список удалён. Дополнение Compose разрешает только запуск команды подготовки. Чтобы отключить её, запустить обычный состав командой `docker compose --env-file .env.docker up -d --wait`. Аккаунты сохраняются.

@@ -665,22 +665,12 @@ async def test_edit_profile(
     assert len(list((tmp_path / "avatars").iterdir())) == 1
 
 
-async def test_local_directory(
-    app: FastAPI, account: dict[str, str], monkeypatch: pytest.MonkeyPatch
+async def test_directory_removed(
+    client: AsyncClient, account: dict[str, str]
 ) -> None:
-    from app import local
-
-    monkeypatch.setattr(local, "local_settings", lambda: app.state.settings)
-    directory = local.create_local_app()
-    directory.state.session_factory = app.state.session_factory
-    assert "/local/users" not in directory.openapi()["paths"]
-    async with AsyncClient(
-        transport=ASGITransport(app=directory), base_url="http://test"
-    ) as api:
-        assert (await api.get("/local/users")).status_code == 401
-        result = (await api.post(REGISTER, json=account)).json()
-        headers = {"Authorization": "Bearer " + result["access_token"]}
-        rows = (await api.get("/local/users", headers=headers)).json()
-        for row in rows:
-            assert set(row) == {"id", "username", "full_name", "avatar_url"}
-            assert row["id"] != result["user"]["id"]
+    result = (await client.post(REGISTER, json=account)).json()
+    client.headers["Authorization"] = "Bearer " + result["access_token"]
+    assert (await client.get("/local/users")).status_code == 404
+    for params in [{}, {"q": ""}, {"q": "   "}]:
+        response = await client.get("/api/v1/users/search", params=params)
+        assert response.status_code == 422
