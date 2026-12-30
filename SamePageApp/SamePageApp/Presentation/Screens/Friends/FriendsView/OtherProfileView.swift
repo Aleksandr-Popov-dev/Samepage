@@ -3,6 +3,9 @@ import SwiftUI
 struct OtherProfileView: View {
     @EnvironmentObject private var model: OtherProfileViewModel
     @EnvironmentObject private var friends: FriendsViewModel
+    @EnvironmentObject private var reader: BookViewModel
+    @EnvironmentObject private var main: MainViewModel
+    @EnvironmentObject private var library: LibraryViewModel
     @ObservedObject var navigation: TabNavigationViewModel
     let viewer: UUID
     let target: UUID
@@ -23,20 +26,26 @@ struct OtherProfileView: View {
                     .buttonStyle(.borderedProminent)
                     .tint(.orange)
                     .foregroundStyle(.black)
-                    .disabled(model.loading || friends.busy)
+                    .disabled(model.loading || friends.busy || model.performing != nil)
                 Text("Библиотека").font(.title2.bold())
+                if let feedback = model.feedback { Text(feedback) }
                 LibraryShelfView(
                     selected: navigation.section(for: .person(target)), sections: model.sections,
-                    loading: model.loading, error: model.error, actionError: nil, performing: nil,
+                    loading: model.loading, error: model.error, actionError: model.actionError, performing: model.performing,
                     select: { navigation.select($0, for: .person(target)) },
                     retry: { Task { await refresh() } },
-                    present: { _ in navigation.present(.otherBook) }
+                    present: model.present
                 )
             } else if let error = model.error {
                 Text(error)
                 Button("Повторить") { Task { await refresh() } }
             } else {
                 ProgressView("Загрузка…")
+            }
+        }
+        .sheet(item: Binding(get: { model.menu }, set: model.present)) { item in
+            SharedBookMenuView(item: item) { status in
+                Task { await model.take(status, reader: reader, main: main, library: library) }
             }
         }
     }

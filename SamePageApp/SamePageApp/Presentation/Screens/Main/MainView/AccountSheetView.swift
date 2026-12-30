@@ -51,6 +51,5 @@ struct AccountSheetView: View {
 }
 
 #Preview("Своя книга") { AccountSheetView(window: .ownBook, viewModel: TabNavigationViewModel()) }
-#Preview("Чужая книга") { AccountSheetView(window: .otherBook, viewModel: TabNavigationViewModel()) }
 #Preview("Выбор книги") { AccountSheetView(window: .chooseBook, viewModel: TabNavigationViewModel()) }
 #Preview("Выбор друга") { AccountSheetView(window: .chooseFriend, viewModel: TabNavigationViewModel()) }

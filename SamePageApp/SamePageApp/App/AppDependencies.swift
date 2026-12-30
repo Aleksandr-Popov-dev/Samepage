@@ -37,7 +37,12 @@ struct AppDependencies {
 
     func makeOtherProfileViewModel() -> OtherProfileViewModel {
         let repository = FriendsRepository(client: client)
-        return OtherProfileViewModel(load: LoadOtherProfileUseCase(repository: repository))
+        let library = LibraryRepository(client: client, sessions: sessions, storage: currentBook.storage)
+        return OtherProfileViewModel(
+            load: LoadOtherProfileUseCase(repository: repository),
+            add: AddSharedBookUseCase(repository: library),
+            open: OpenLibraryBookUseCase(repository: library, paginate: PaginateBookUseCase(service: PaginationService()))
+        )
     }
 
     func makeFriendsViewModel() -> FriendsViewModel {

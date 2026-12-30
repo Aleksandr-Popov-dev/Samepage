@@ -134,6 +134,22 @@ extension LibraryRepository: LibraryListRepositoryProtocol {
 }
 
 extension LibraryRepository: LibraryActionRepositoryProtocol {
+    func addSharedBook(
+        owner: UUID, book: UUID, userID: UUID, status: LibraryBookStatus
+    ) async throws -> LibraryItem {
+        let request = APIRequest(
+            method: .post, path: "users/\(owner)/library/\(book)", body: ["status": status.rawValue],
+            expectedStatuses: [200, 201], userID: userID
+        )
+        let dto = try await client.send(request, as: CurrentLibraryItemDTO.self)
+        guard dto.status == status.rawValue, (0...1).contains(dto.progress),
+              let date = try? Date(dto.updatedAt, strategy: .iso8601) else { throw APIError.invalidResponse }
+        return LibraryItem(
+            id: dto.bookId, title: dto.title, author: dto.author, language: dto.language,
+            status: status, progress: dto.progress, updatedAt: date
+        )
+    }
+
     func deleteBook(_ id: UUID, userID: UUID) async throws {
         let request = APIRequest(
             method: .delete, path: "me/library/\(id)", expectedStatuses: [204, 404], userID: userID

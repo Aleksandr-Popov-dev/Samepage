@@ -33,7 +33,12 @@ struct OtherProfileTests {
                 url: url, statusCode: 200, httpVersion: nil, headerFields: nil
             )))
         }
-        let model = OtherProfileViewModel(load: LoadOtherProfileUseCase(repository: FriendsRepository(client: client)))
+        let repo = LibraryRepository(client: client, sessions: sessions, storage: BookTestStorage.repository().storage)
+        let model = OtherProfileViewModel(
+            load: LoadOtherProfileUseCase(repository: FriendsRepository(client: client)),
+            add: AddSharedBookUseCase(repository: repo),
+            open: OpenLibraryBookUseCase(repository: repo, paginate: PaginateBookUseCase(service: PaginationServiceStub()))
+        )
         await model.refresh(viewer: session.user.id, target: target)
         #expect(model.error != nil && model.profile == nil)
         offline = false
@@ -53,6 +58,91 @@ struct OtherProfileTests {
             OtherProfileView.preview(.incoming), OtherProfileView.preview(FriendProfile.Relationship.none)
         ] {
             #expect(ImageRenderer(content: view.frame(width: 350, height: 520)).cgImage != nil)
+        }
+    }
+}
+
+extension OtherProfileTests {
+    @Test(arguments: [true, false])
+    func takeSharedBook(_ fails: Bool) async throws {
+        let session = SessionStorageStub.sample()
+        let sessions = SessionService(storage: SessionStorageStub(session), refresh: AuthRepository.refresh)
+        let local = BookTestStorage.repository()
+        let owner = UUID(), personal = UUID()
+        let user = PublicUser(id: owner, username: "test", fullName: "", avatarUrl: nil)
+        let profile = FriendProfile(user: user, relationship: .friend, currentBook: .init(
+            title: "Роман", author: "Автор", progress: 0.43
+        ))
+        var calls: [String] = []
+        let client = APIClient(baseURL: "https://example.com", sessions: sessions) { request in
+            let url = try #require(request.url)
+            let method = try #require(request.httpMethod)
+            calls.append(method)
+            let http = try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+            if method == "POST" {
+                #expect(url.path.hasPrefix("/users/\(owner)/library/"))
+                let body = try JSONDecoder().decode([String: String].self, from: try #require(request.httpBody))
+                let status = try #require(body["status"])
+                let json = """
+                {"book_id":"\(personal)","title":"Роман","author":"","language":"ru","status":"\(status)",
+                 "progress":0.5,"updated_at":"2026-01-01T10:00:00Z"}
+                """
+                return (Data(json.utf8), http)
+            }
+            if method == "GET" {
+                #expect(url.path == "/books/\(personal)/content")
+                if fails { throw URLError(.notConnectedToInternet) }
+                let json = """
+                {"book_id":"\(personal)","format_version":1,"chapters":[{"id":1,"title":"","text":"Текст"}]}
+                """
+                return (Data(json.utf8), http)
+            }
+            return (Data(), http)
+        }
+        let repo = LibraryRepository(client: client, sessions: sessions, storage: local.storage)
+        let paginate = PaginateBookUseCase(service: PaginationServiceStub())
+        let reader = BookViewModel(
+            importBook: ImportBookUseCase(repository: BookRepository(parser: EpubParserService())),
+            paginateBook: paginate, restoreBook: RestoreCurrentBookUseCase(repository: local),
+            saveBook: SaveCurrentBookUseCase(repository: local),
+            savePosition: SaveReadingPositionUseCase(repository: local),
+            uploadBook: UploadCurrentBookUseCase(repository: repo)
+        )
+        let previous = Book(id: UUID(), title: "A", author: "", language: "ru", formatVersion: 1,
+                            chapters: [Chapter(id: 1, title: "", text: "B")])
+        let size = CGSize(width: 375, height: 720)
+        await reader.paginate(for: size)
+        let pages = try await PaginationServiceStub().paginate(previous, style: PageStyle(size: size))
+        let layout = try #require(BookPagination(bookID: previous.id, pages: pages, progress: 0.1))
+        _ = try await local.replace(previous, position: layout.position, status: .reading)
+        reader.displayLibraryBook(previous, layout: layout)
+        let main = MainViewModel()
+        main.select(.friends)
+        let library = AppDependencies().makeLibraryViewModel()
+        let model = OtherProfileViewModel(
+            load: LoadOtherProfileUseCase(repository: FriendsRepository(client: client)),
+            add: AddSharedBookUseCase(repository: repo),
+            open: OpenLibraryBookUseCase(repository: repo, paginate: paginate)
+        )
+        model.preview(profile, error: nil)
+        let item = try #require(model.sections[.reading]?.first)
+        model.present(item)
+        model.present(nil)
+        #expect(calls.isEmpty)
+        model.present(item)
+        await model.take(.reading, reader: reader, main: main, library: library)
+        if fails {
+            #expect(reader.book?.id == previous.id && main.selected == .friends)
+            #expect(model.actionError == "Не удалось загрузить книгу с сервера")
+            #expect(try await local.load()?.book.id == previous.id)
+        } else {
+            #expect(reader.book?.id == personal && main.selected == .book)
+            #expect(reader.pagination?.position.currentPage == 4)
+            main.select(.friends)
+            model.present(item)
+            await model.take(.postponed, reader: reader, main: main, library: library)
+            #expect(model.feedback == "„Роман“ в разделе „Отложенное“")
+            #expect(reader.book == nil && main.selected == .friends)
         }
     }
 }

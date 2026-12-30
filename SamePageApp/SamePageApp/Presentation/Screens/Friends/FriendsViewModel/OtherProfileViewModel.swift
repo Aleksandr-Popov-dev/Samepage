@@ -10,14 +10,23 @@ final class OtherProfileViewModel: ObservableObject {
     @Published private(set) var loading = false
     @Published private(set) var error: String?
 
+    @Published private(set) var menu: LibraryItem?
+    @Published private(set) var performing: UUID?
+    @Published private(set) var feedback: String?
+    @Published private(set) var actionError: String?
+
     // MARK: - Dependencies
 
+    private let open: OpenLibraryBookUseCase
+    private let add: AddSharedBookUseCase
     private let load: LoadOtherProfileUseCase
     private var generation = UUID()
 
     // MARK: - Init
 
-    init(load: LoadOtherProfileUseCase) {
+    init(load: LoadOtherProfileUseCase, add: AddSharedBookUseCase, open: OpenLibraryBookUseCase) {
+        self.add = add
+        self.open = open
         self.load = load
     }
 
@@ -25,6 +34,10 @@ final class OtherProfileViewModel: ObservableObject {
 
     func reset() {
         generation = UUID()
+        menu = nil
+        performing = nil
+        feedback = nil
+        actionError = nil
         profile = nil
         sections = [:]
         loading = false
@@ -33,6 +46,7 @@ final class OtherProfileViewModel: ObservableObject {
 
     func refresh(viewer: UUID, target: UUID) async {
         if profile?.id != target { reset() }
+        guard performing == nil else { return }
         let current = UUID()
         generation = current
         loading = true
@@ -47,6 +61,54 @@ final class OtherProfileViewModel: ObservableObject {
             guard current == generation, !Task.isCancelled else { return }
             if case APIError.server(404, _, _) = error { reset() }
             self.error = switch error as? APIError {
+            case .offline: "Нет подключения к интернету."
+            case .server(_, _, let message): message
+            default: "Сервер недоступен, попробуйте позже."
+            }
+        }
+    }
+
+    func present(_ item: LibraryItem?) {
+        guard performing == nil else { return }
+        menu = item
+    }
+
+    func take(
+        _ status: LibraryBookStatus, reader: BookViewModel, main: MainViewModel, library: LibraryViewModel
+    ) async {
+        guard let item = menu, let owner = profile?.id, performing == nil else { return }
+        let current = generation
+        menu = nil
+        feedback = nil
+        actionError = nil
+        performing = item.id
+        defer { if current == generation { performing = nil } }
+        await reader.prepareLibraryAction()
+        guard current == generation else { return }
+        do {
+            let (own, closed) = try await add.execute(owner: owner, book: item.id, status: status)
+            library.invalidate()
+            guard current == generation else { return }
+            if status == .postponed {
+                if let closed { reader.closeLibraryBook(closed) }
+                feedback = "„\(item.title)“ в разделе „Отложенное“"
+                return
+            }
+            do {
+                guard let style = reader.readingStyle else { throw APIError.unavailable }
+                let result = try await open.execute(own, style: style, local: reader.book, layout: reader.pagination)
+                guard current == generation else { return }
+                if let result { reader.displayLibraryBook(result.book, layout: result.layout) }
+                else { reader.showReader() }
+                main.select(.book)
+            } catch {
+                if current == generation && !(error is CancellationError) {
+                    actionError = "Не удалось загрузить книгу с сервера"
+                }
+            }
+        } catch {
+            guard current == generation, !(error is CancellationError) else { return }
+            actionError = switch error as? APIError {
             case .offline: "Нет подключения к интернету."
             case .server(_, _, let message): message
             default: "Сервер недоступен, попробуйте позже."

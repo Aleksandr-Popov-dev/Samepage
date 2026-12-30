@@ -2,7 +2,6 @@ enum AccountSheet: String, Identifiable, CaseIterable {
     case edit
     case folder
     case ownBook
-    case otherBook
     case chooseBook
     case chooseFriend
 
@@ -12,7 +11,7 @@ enum AccountSheet: String, Identifiable, CaseIterable {
         switch self {
         case .edit: "Редактировать профиль"
         case .folder: "Выгрузка из папки"
-        case .ownBook, .otherBook: "Меню книги"
+        case .ownBook: "Меню книги"
         case .chooseBook: "Выберите книгу"
         case .chooseFriend: "Выберите друга"
         }
