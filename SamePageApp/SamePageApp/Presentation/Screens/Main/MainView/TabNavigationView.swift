@@ -4,6 +4,7 @@ struct TabNavigationView: View {
     @EnvironmentObject private var auth: AuthViewModel
     @EnvironmentObject private var folder: FolderUploadViewModel
     @EnvironmentObject private var invitations: FriendsViewModel
+    @EnvironmentObject private var other: OtherProfileViewModel
     @Environment(\.scenePhase) private var scenePhase
     let root: AccountRoute
     @ObservedObject var viewModel: TabNavigationViewModel
@@ -58,8 +59,13 @@ struct TabNavigationView: View {
                     FriendsView(notifications: false)
                 case .notifications:
                     FriendsView(notifications: true)
-                case .profile, .friendProfile, .otherProfile:
-                    profile(route)
+                case .person(let target):
+                    if let viewer = auth.session?.user.id {
+                        OtherProfileView(navigation: viewModel, viewer: viewer, target: target)
+                            .task(id: target) { await other.refresh(viewer: viewer, target: target) }
+                    }
+                case .profile:
+                    profile
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -76,7 +82,7 @@ struct TabNavigationView: View {
         } action: { _, offset in
             viewModel.rememberOffset(offset, for: route)
         }
-        .navigationTitle(route.title)
+        .navigationTitle(isFriend(route) ? "Профиль друга" : route.title)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 switch route {
@@ -93,62 +99,45 @@ struct TabNavigationView: View {
                     Button("Выйти", systemImage: "rectangle.portrait.and.arrow.right") {
                         Task { await auth.signOut() }
                     }
-                case .friendProfile:
-                    Button("Удалить из друзей", systemImage: "trash") {
-                        viewModel.confirmFriendRemoval(true)
+                case .person:
+                    if isFriend(route) {
+                        Button("Удалить из друзей", systemImage: "trash") {
+                            viewModel.confirmFriendRemoval(true)
+                        }
                     }
-                case .notifications, .otherProfile:
+                case .notifications:
                     EmptyView()
                 }
             }
         }
     }
 
-    private func profile(_ route: AccountRoute) -> some View {
-        Group {
-            if route == .profile, let user = auth.session?.user {
-                ProfileHeaderView(user: user) { viewModel.present(.edit) }
-            }
-            if route == .friendProfile {
-                Button("Порекомендовать", systemImage: "paperplane") {
-                    viewModel.present(.chooseBook)
-                }
-            }
-            HStack {
-                Text("Библиотека").font(.title2.bold())
-                Spacer()
-                if route == .profile {
-                    LibraryUploadView(showsResult: false)
-                    Button("Выгрузить книги из папки", systemImage: "folder") {
-                        viewModel.present(.folder)
-                    }
-                    .labelStyle(.iconOnly)
-                    .tint(.orange)
-                }
-            }
-            if route == .profile {
-                LibraryView()
-                LibraryUploadView(showsResult: true)
-            } else {
-                Picker("Библиотека", selection: Binding(
-                    get: { viewModel.section(for: route) },
-                    set: { viewModel.select($0, for: route) }
-                )) {
-                    ForEach(LibrarySection.allCases, id: \.self) { section in
-                        Text(section.rawValue).tag(section)
-                    }
-                }
-                .pickerStyle(.segmented)
-                Button("Меню книги", systemImage: "book") { viewModel.present(.otherBook) }
-            }
+    private func isFriend(_ route: AccountRoute) -> Bool {
+        guard case .person(let id) = route else { return false }
+        return other.profile?.id == id && other.profile?.relationship == .friend
+    }
+
+    @ViewBuilder private var profile: some View {
+        if let user = auth.session?.user {
+            ProfileHeaderView(user: user) { viewModel.present(.edit) }
         }
+        HStack {
+            Text("Библиотека").font(.title2.bold())
+            Spacer()
+            LibraryUploadView(showsResult: false)
+            Button("Выгрузить книги из папки", systemImage: "folder") {
+                viewModel.present(.folder)
+            }
+            .labelStyle(.iconOnly)
+            .tint(.orange)
+        }
+        LibraryView()
+        LibraryUploadView(showsResult: true)
     }
 }
 
 #if DEBUG
 #Preview("Друзья") { MainView.preview(.friends, auth: .signedIn) }
 #Preview("Уведомления") { FriendsView.preview(true) }
-#Preview("Профиль друга") { TabNavigationView(root: .friendProfile, viewModel: TabNavigationViewModel()) }
-#Preview("Чужой профиль") { TabNavigationView(root: .otherProfile, viewModel: TabNavigationViewModel()) }
 #Preview("Профиль") { MainView.preview(.profile, auth: .signedIn) }
 #endif

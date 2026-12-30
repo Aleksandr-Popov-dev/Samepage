@@ -7,53 +7,11 @@ struct LibraryView: View {
     @EnvironmentObject private var main: MainViewModel
 
     var body: some View {
-        VStack(spacing: 16) {
-            HStack {
-                ForEach(LibrarySection.allCases, id: \.self) { section in
-                    Button {
-                        library.select(section)
-                    } label: {
-                        Text("\(section.rawValue) \(library.sections[section.status]?.count ?? 0)")
-                            .font(.subheadline).lineLimit(1).minimumScaleFactor(0.7)
-                    }
-                    .tint(library.section == section ? .orange : .secondary)
-                    .accessibilityLabel(section.rawValue)
-                    .accessibilityValue(String(library.sections[section.status]?.count ?? 0))
-                    .accessibilityAddTraits(library.section == section ? .isSelected : [])
-                }
-            }
-            if library.loading {
-                ProgressView(library.hasLoaded ? "Обновление…" : "Загрузка библиотеки…")
-            }
-            if let error = library.error {
-                Text(error).foregroundStyle(.red)
-                Button("Повторить") { library.invalidate() }
-            }
-            if library.hasLoaded && library.items.isEmpty { Text("Пусто") }
-            if let error = library.actionError { Text(error).foregroundStyle(.red) }
-            LazyVStack(spacing: 12) {
-                ForEach(library.items) { item in
-                    Button { library.present(item) } label: {
-                        HStack {
-                            Text("\(item.percent)%").monospacedDigit()
-                            VStack(alignment: .leading) {
-                                Text(item.title).bold()
-                                if item.author.isEmpty == false { Text(item.author).foregroundStyle(.secondary) }
-                            }
-                            Spacer()
-                            if library.performing == item.id {
-                                ProgressView("Выполняется…")
-                            }
-                        }
-                        .padding()
-                        .background(.secondary.opacity(0.12), in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(library.performing != nil || library.loading)
-                    .accessibilityIdentifier("library-" + item.id.uuidString)
-                }
-            }
-        }
+        LibraryShelfView(
+            selected: library.section, sections: library.sections, loading: library.loading,
+            error: library.error, actionError: library.actionError, performing: library.performing,
+            select: library.select, retry: library.invalidate, present: library.present
+        )
         .sheet(item: Binding(get: { library.menu }, set: library.present)) { item in
             LibraryMenuView(item: item) { status in
                 Task { await library.perform(status, reader: reader, main: main) }

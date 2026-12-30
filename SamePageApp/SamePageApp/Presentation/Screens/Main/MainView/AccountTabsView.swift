@@ -24,6 +24,7 @@ struct AccountTabsView: View {
         .environmentObject(AuthPreview.signedIn.makeViewModel())
         .environmentObject(AppDependencies().makeLibraryUploadViewModel())
         .environmentObject(AppDependencies().makeFolderUploadViewModel())
+        .environmentObject(AppDependencies().makeOtherProfileViewModel())
         .environmentObject(AppDependencies().makeFriendsViewModel())
         .environmentObject(AppDependencies().makeLibraryViewModel())
 }

@@ -1,16 +1,16 @@
-enum AccountRoute: Hashable, CaseIterable {
+import Foundation
+
+enum AccountRoute: Hashable {
     case friends
     case notifications
-    case friendProfile
-    case otherProfile
+    case person(UUID)
     case profile
 
     var title: String {
         switch self {
         case .friends: "Друзья"
         case .notifications: "Уведомления"
-        case .friendProfile: "Профиль друга"
-        case .otherProfile, .profile: "Профиль"
+        case .person, .profile: "Профиль"
         }
     }
 }

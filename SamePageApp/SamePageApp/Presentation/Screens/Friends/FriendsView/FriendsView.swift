@@ -43,7 +43,7 @@ struct FriendsView: View {
             ForEach(model.users) { profile in
                 let user = profile.user
                 HStack {
-                    NavigationLink(value: profile.relationship == .friend ? AccountRoute.friendProfile : .otherProfile) {
+                    NavigationLink(value: AccountRoute.person(user.id)) {
                         identity(user, reading: profile.currentBook, friend: profile.relationship == .friend)
                     }
                     .buttonStyle(.plain)

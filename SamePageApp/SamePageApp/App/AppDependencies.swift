@@ -35,6 +35,11 @@ struct AppDependencies {
         )
     }
 
+    func makeOtherProfileViewModel() -> OtherProfileViewModel {
+        let repository = FriendsRepository(client: client)
+        return OtherProfileViewModel(load: LoadOtherProfileUseCase(repository: repository))
+    }
+
     func makeFriendsViewModel() -> FriendsViewModel {
         let repository = FriendsRepository(client: client)
         return FriendsViewModel(

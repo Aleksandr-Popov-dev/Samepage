@@ -4,6 +4,25 @@ struct FriendsRepository: FriendsRepositoryProtocol {
     let client: APIClient
     private let path = "friends/requests"
 
+    func profile(owner: UUID, target: UUID) async throws -> FriendProfile {
+        let request = APIRequest(method: .get, path: "users/\(target)", userID: owner)
+        let item = try await client.send(request, as: FriendPageDTO.Item.self)
+        guard item.user.id == target, let relationship = item.relationship else { throw APIError.invalidResponse }
+        return FriendProfile(
+            user: item.user, relationship: relationship,
+            currentBook: relationship == .friend ? item.currentBook : nil
+        )
+    }
+
+    func shelf(
+        owner: UUID, target: UUID, status: LibraryBookStatus, offset: Int
+    ) async throws -> (items: [LibraryItem], total: Int) {
+        try await LibraryRepository.page(
+            client: client, userID: owner, path: "users/\(target)/library",
+            status: status, offset: offset, limit: 100
+        )
+    }
+
     func search(owner: UUID, query: String) async throws -> [FriendProfile] {
         try await profiles(owner: owner, query: query)
     }

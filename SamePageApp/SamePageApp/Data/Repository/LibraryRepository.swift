@@ -105,7 +105,15 @@ extension LibraryRepository: BookDownloadRepositoryProtocol {
 extension LibraryRepository: LibraryListRepositoryProtocol {
     func page(status: LibraryBookStatus, offset: Int, limit: Int) async throws -> (items: [LibraryItem], total: Int) {
         guard let userID = try await currentUserID() else { throw CancellationError() }
-        let request = APIRequest(method: .get, path: "me/library", query: [
+        return try await Self.page(
+            client: client, userID: userID, path: "me/library", status: status, offset: offset, limit: limit
+        )
+    }
+
+    static func page(
+        client: APIClient, userID: UUID, path: String, status: LibraryBookStatus, offset: Int, limit: Int
+    ) async throws -> (items: [LibraryItem], total: Int) {
+        let request = APIRequest(method: .get, path: path, query: [
             URLQueryItem(name: "status", value: status.rawValue),
             URLQueryItem(name: "limit", value: String(limit)),
             URLQueryItem(name: "offset", value: String(offset))

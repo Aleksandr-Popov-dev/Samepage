@@ -1,6 +1,10 @@
 import Foundation
 
 protocol FriendsRepositoryProtocol {
+    func profile(owner: UUID, target: UUID) async throws -> FriendProfile
+    func shelf(
+        owner: UUID, target: UUID, status: LibraryBookStatus, offset: Int
+    ) async throws -> (items: [LibraryItem], total: Int)
     func friends(owner: UUID) async throws -> [FriendProfile]
     func search(owner: UUID, query: String) async throws -> [FriendProfile]
     func pending(owner: UUID, incoming: Bool) async throws -> [FriendInvitation]
