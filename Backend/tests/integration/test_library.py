@@ -737,3 +737,63 @@ async def test_file_rollback(
     async with app.state.session_factory() as session:
         for model in (Book, BookContent):
             assert await session.get(model, UUID(str(book["id"]))) is None
+
+
+@pytest.mark.parametrize("action", ["start", "postpone"])
+@pytest.mark.parametrize("status", [None, "reading", "postponed", "finished"])
+async def test_accept_recommendation(
+    app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient,
+    action: str, status: str | None,
+) -> None:
+    await befriend(app, users, client)
+    b = users[1]
+    receiver = headers(app, b)
+    book = payload()
+    sent = (await client.post(RECS, json={"receiver_id": str(b), "book": book})).json()
+    path = f"{RECS}/{sent['id']}/{action}"
+    assert (await client.post(path)).status_code == 404
+    if status:
+        own = (await client.post(
+            URL, json={**payload(), "status": status, "progress": 0.43}, headers=receiver
+        )).raise_for_status().json()
+        own.pop("duplicate")
+    result = (await client.post(path, headers=receiver)).raise_for_status().json()
+    item = result["library_item"]
+    expected = "reading" if action == "start" else "postponed"
+    assert result["recommendation"]["status"] == expected
+    assert result["recommendation"]["responded_at"]
+    async with app.state.session_factory() as session:
+        entry = (await session.scalars(select(UserBook).where(UserBook.user_id == b))).one()
+        assert entry.source_recommendation_id == (None if status else UUID(sent["id"]))
+    if status is None:
+        assert item["book_id"] == book["id"] and item["progress"] == 0
+        assert item["status"] == expected
+    elif action == "postpone":
+        assert item == own
+    else:
+        assert item["book_id"] == own["book_id"] and item["status"] == expected
+        assert item["progress"] == (0 if status == "finished" else 0.43)
+    assert (await client.post(path, headers=receiver)).status_code == 409
+
+
+async def test_answer_rollback_and_rejection(
+    app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient
+) -> None:
+    await befriend(app, users, client)
+    receiver = headers(app, users[1])
+    book = payload()
+    await client.post(URL, json=book)
+    body = {"receiver_id": str(users[1]), "book_id": book["id"]}
+    sent = (await client.post(RECS, json=body)).json()
+    path = f"{RECS}/{sent['id']}"
+    content = f"/api/v1/books/{book['id']}/content"
+    with patch.object(LibraryRepository, "save", side_effect=RuntimeError()):
+        assert (await client.post(path + "/start", headers=receiver)).status_code == 500
+    assert (await client.get(content, headers=receiver)).status_code == 200
+    replies = await asyncio.gather(*(
+        client.post(path + "/reject", headers=receiver) for _ in range(2)
+    ))
+    assert sorted(r.status_code for r in replies) == [200, 409]
+    assert next(r for r in replies if r.is_success).json()["status"] == "rejected"
+    assert (await client.get(content, headers=receiver)).status_code == 404
+    assert (await client.post(RECS, json=body)).status_code == 201

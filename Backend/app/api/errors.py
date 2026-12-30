@@ -11,6 +11,8 @@ from app.schemas.common import ErrorDetail, ErrorResponse
 logger = logging.getLogger(__name__)
 
 DOMAIN_ERRORS = {
+    ErrorCode.RECOMMENDATION_NOT_FOUND: (404, "Рекомендация не найдена"),
+    ErrorCode.RECOMMENDATION_ALREADY_HANDLED: (409, "Рекомендация уже обработана"),
     ErrorCode.RECOMMENDATION_ALREADY_PENDING: (
         409, "Вы уже порекомендовали эту книгу, друг ещё не ответил"
     ),

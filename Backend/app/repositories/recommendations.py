@@ -43,3 +43,16 @@ class RecommendationRepository:
         )
         rows = await self.session.execute(query)
         return total or 0, [(r, u, b) for r, u, b in rows]
+
+    async def received(
+        self, receiver: UUID, recommendation: UUID
+    ) -> tuple[Recommendation, User, Book] | None:
+        query = (
+            select(Recommendation, User, Book)
+            .join(User, User.id == Recommendation.sender_id)
+            .join(Book, Book.id == Recommendation.book_id)
+            .where(Recommendation.id == recommendation, Recommendation.receiver_id == receiver)
+            .with_for_update(of=Recommendation)
+        )
+        row = (await self.session.execute(query)).one_or_none()
+        return (row.Recommendation, row.User, row.Book) if row else None

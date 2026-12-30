@@ -3,7 +3,7 @@ from uuid import UUID
 
 from app.schemas.auth import UserPublic
 from app.schemas.common import ApiModel, UTCDateTime
-from app.schemas.library import BookModel, BookSummary
+from app.schemas.library import BookModel, BookSummary, LibraryItem
 
 
 class LibrarySource(ApiModel):
@@ -24,3 +24,8 @@ class RecommendationInfo(ApiModel):
     status: Literal["pending", "reading", "postponed", "rejected"]
     created_at: UTCDateTime
     responded_at: UTCDateTime | None
+
+
+class RecommendationResult(ApiModel):
+    recommendation: RecommendationInfo
+    library_item: LibraryItem

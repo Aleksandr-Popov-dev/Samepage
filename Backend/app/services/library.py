@@ -35,7 +35,7 @@ class LibraryService:
                 user_id, query.status, query.limit, query.offset
             )
             return Page[LibraryItem](
-                items=[self._item(*row) for row in rows], total=total,
+                items=[self.item(*row) for row in rows], total=total,
                 limit=query.limit, offset=query.offset,
             )
 
@@ -46,7 +46,7 @@ class LibraryService:
             )
             if current is None:
                 raise DomainError(ErrorCode.NO_CURRENT_BOOK)
-            return self._item(*current)
+            return self.item(*current)
 
     async def book_content(self, user_id: UUID, book_id: UUID) -> BookContentResponse:
         async with self.repository.session.begin():
@@ -103,10 +103,10 @@ class LibraryService:
 
     @classmethod
     def _result(cls, book: Book, entry: UserBook, duplicate: bool) -> UploadResult:
-        return UploadResult(**cls._item(book, entry).model_dump(), duplicate=duplicate)
+        return UploadResult(**cls.item(book, entry).model_dump(), duplicate=duplicate)
 
     @staticmethod
-    def _item(book: Book, entry: UserBook) -> LibraryItem:
+    def item(book: Book, entry: UserBook) -> LibraryItem:
         return LibraryItem(
             book_id=book.id,
             title=book.title,
@@ -128,7 +128,7 @@ class LibraryService:
             entry.status = body.status
             entry.progress = 1.0 if body.status == BookStatus.FINISHED else body.progress
             entry.updated_at = body.updated_at
-            return self._item(book, entry)
+            return self.item(book, entry)
 
     async def update_status(
         self, user_id: UUID, book_id: UUID, body: StatusUpdate
@@ -138,11 +138,11 @@ class LibraryService:
             if result is None:
                 raise LibraryBookNotFound()
             book, entry = result
-            self._transition(entry, body.status)
-            return self._item(book, entry)
+            self.transition(entry, body.status)
+            return self.item(book, entry)
 
     @staticmethod
-    def _transition(entry: UserBook, status: str) -> None:
+    def transition(entry: UserBook, status: str) -> None:
         if status == BookStatus.FINISHED:
             entry.progress = 1.0
         elif entry.status == BookStatus.FINISHED:
@@ -166,14 +166,14 @@ class LibraryService:
             existing = await self.repository.find_entry(viewer, book.id, original.dedup_key)
             if existing is not None:
                 own_book, entry = existing
-                self._transition(entry, body.status)
-                return self._item(own_book, entry), False
+                self.transition(entry, body.status)
+                return self.item(own_book, entry), False
             entry = UserBook(
                 user_id=viewer, book_id=book.id, dedup_key=original.dedup_key,
                 status=body.status, progress=0.0, updated_at=datetime.now(UTC),
             )
             await self.repository.save(entry, None)
-            return self._item(book, entry), True
+            return self.item(book, entry), True
 
     async def delete_book(self, user_id: UUID, book_id: UUID) -> None:
         async with self.repository.session.begin():

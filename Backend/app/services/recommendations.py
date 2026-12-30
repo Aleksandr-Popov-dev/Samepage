@@ -1,14 +1,22 @@
+from datetime import UTC, datetime
+from uuid import UUID
+
+from app.domain.book_status import BookStatus
+from app.domain.dedup import make_dedup_key
 from app.domain.errors import (
     DomainError, ErrorCode, LibraryBookNotFound, RecommendationForbidden,
 )
-from app.models import Book, BookContent, Recommendation, User
+from app.models import Book, BookContent, Recommendation, User, UserBook
 from app.repositories.friends import FriendsRepository
 from app.repositories.library import LibraryRepository
 from app.repositories.recommendations import RecommendationRepository
 from app.schemas.common import Page
 from app.schemas.library import BookSummary
-from app.schemas.recommendations import FileSource, LibrarySource, RecommendationInfo
+from app.schemas.recommendations import (
+    FileSource, LibrarySource, RecommendationInfo, RecommendationResult,
+)
 from app.services.auth import AuthService
+from app.services.library import LibraryService
 
 
 class RecommendationService:
@@ -70,4 +78,48 @@ class RecommendationService:
             return Page[RecommendationInfo](
                 items=[self.info(row, sender, receiver, book) for row, sender, book in rows],
                 total=total, limit=limit, offset=offset,
+            )
+
+    async def _pending(
+        self, receiver: User, recommendation: UUID
+    ) -> tuple[Recommendation, User, Book]:
+        await self.library.lock_owner(receiver.id)
+        result = await self.repo.received(receiver.id, recommendation)
+        if result is None:
+            raise DomainError(ErrorCode.RECOMMENDATION_NOT_FOUND)
+        if result[0].status != "pending":
+            raise DomainError(ErrorCode.RECOMMENDATION_ALREADY_HANDLED)
+        return result
+
+    async def reject(self, receiver: User, recommendation: UUID) -> RecommendationInfo:
+        async with self.repo.session.begin():
+            row, sender, book = await self._pending(receiver, recommendation)
+            row.status = "rejected"
+            row.responded_at = datetime.now(UTC)
+            return self.info(row, sender, receiver, book)
+
+    async def accept(
+        self, receiver: User, recommendation: UUID, status: BookStatus
+    ) -> RecommendationResult:
+        async with self.repo.session.begin():
+            row, sender, book = await self._pending(receiver, recommendation)
+            key = make_dedup_key(book.title, book.author)
+            existing = await self.library.find_entry(receiver.id, book.id, key)
+            row.status = status.value
+            row.responded_at = datetime.now(UTC)
+            if existing is None:
+                own = book
+                entry = UserBook(
+                    user_id=receiver.id, book_id=book.id, status=status.value,
+                    progress=0.0, dedup_key=key, source_recommendation_id=row.id,
+                    updated_at=row.responded_at,
+                )
+                await self.library.save(entry, None)
+            else:
+                own, entry = existing
+                if status == BookStatus.READING:
+                    LibraryService.transition(entry, status.value)
+            return RecommendationResult(
+                recommendation=self.info(row, sender, receiver, book),
+                library_item=LibraryService.item(own, entry),
             )

@@ -2,6 +2,8 @@ from enum import StrEnum
 
 
 class ErrorCode(StrEnum):
+    RECOMMENDATION_NOT_FOUND = "recommendation_not_found"
+    RECOMMENDATION_ALREADY_HANDLED = "recommendation_already_handled"
     RECOMMENDATION_ALREADY_PENDING = "recommendation_already_pending"
     NOT_FRIENDS = "not_friends"
     SELF_FRIEND_REQUEST = "self_friend_request"
