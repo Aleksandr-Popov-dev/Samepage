@@ -16,13 +16,20 @@ struct FriendsTests {
         let row = #"{"id":"\#(invitation)","sender":\#(peer),"receiver":\#(me),"status":"pending"}"#
         var waiting = true
         var outgoing = false
+        var accepted = false
+        var fail = false
+        var reads = 0
         var pages = 0
         let client = APIClient(baseURL: "http://127.0.0.1:8000/api/v1", sessions: sessions) { request in
+            reads += 1
+            if fail { throw URLError(.notConnectedToInternet) }
             let url = try #require(request.url)
             var status = 200
             let json: String
             if url.path == "/local/users" {
                 json = "[\(me),\(peer)]"
+            } else if url.path == "/api/v1/friends" {
+                json = accepted ? #"{"items":[{"user":\#(peer)}],"total":1}"# : #"{"items":[],"total":0}"#
             } else if url.path.hasSuffix("/reject") {
                 waiting = false
                 status = 409
@@ -30,6 +37,7 @@ struct FriendsTests {
             } else if request.httpMethod == "POST" {
                 #expect(url.path == "/api/v1/friends/requests")
                 waiting = false
+                accepted = true
                 json = row.replacingOccurrences(of: "pending", with: "accepted")
             } else if url.query?.contains("direction=incoming") == true && waiting {
                 pages += 1
@@ -66,11 +74,39 @@ struct FriendsTests {
         await model.refresh()
         await model.invite(user)
         #expect(model.friends.contains(first) && model.hasNotifications == false)
+        fail = true
+        await model.refresh()
+        #expect(model.error != nil && model.friends.contains(first))
+        fail = false
+        accepted = false
+        outgoing = true
+        let observation = Task { await model.observe(interval: .milliseconds(15)) }
+        try await waitUntil { model.sent(to: user) && model.friends.isEmpty }
+        outgoing = false
+        try await waitUntil { model.outgoing.isEmpty }
+        #expect(model.friends.isEmpty)
+        waiting = true
+        try await waitUntil { model.hasNotifications }
+        accepted = true
+        try await waitUntil { model.friends.contains(first) && model.incoming.isEmpty }
+        observation.cancel()
+        await observation.value
+        let count = reads
+        try await Task.sleep(for: .milliseconds(40))
+        #expect(reads == count)
         model.reset(owner: UUID())
         #expect(model.users.isEmpty && model.friends.isEmpty && model.loaded == false)
         await #expect(throws: CancellationError.self) {
             try await repo.pending(owner: UUID(), incoming: true)
         }
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        for _ in 0..<100 {
+            if condition() { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(condition())
     }
 
     @Test

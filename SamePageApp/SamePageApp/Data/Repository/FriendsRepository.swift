@@ -13,6 +13,19 @@ struct FriendsRepository: FriendsRepositoryProtocol {
         #endif
     }
 
+    func friends(owner: UUID) async throws -> [PublicUser] {
+        var users: [PublicUser] = []
+        while true {
+            let request = APIRequest(method: .get, path: "friends", query: [
+                URLQueryItem(name: "limit", value: "100"),
+                URLQueryItem(name: "offset", value: String(users.count))
+            ], userID: owner)
+            let page = try await client.send(request, as: FriendPageDTO.self)
+            users += page.items.map(\.user)
+            if page.items.isEmpty || users.count >= page.total { return users }
+        }
+    }
+
     func pending(owner: UUID, incoming: Bool) async throws -> [FriendInvitation] {
         var items: [FriendInvitation] = []
         while true {

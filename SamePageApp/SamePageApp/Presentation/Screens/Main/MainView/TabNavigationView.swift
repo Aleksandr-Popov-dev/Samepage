@@ -4,6 +4,7 @@ struct TabNavigationView: View {
     @EnvironmentObject private var auth: AuthViewModel
     @EnvironmentObject private var folder: FolderUploadViewModel
     @EnvironmentObject private var invitations: FriendsViewModel
+    @Environment(\.scenePhase) private var scenePhase
     let root: AccountRoute
     @ObservedObject var viewModel: TabNavigationViewModel
 
@@ -13,9 +14,6 @@ struct TabNavigationView: View {
                 .navigationDestination(for: AccountRoute.self) { route in
                     screen(route)
                 }
-        }
-        .task {
-            if root == .friends || root == .notifications { await invitations.refresh() }
         }
         .sheet(item: Binding(get: { viewModel.sheet }, set: viewModel.present)) { window in
             if window == .edit, let user = auth.session?.user {
@@ -35,7 +33,24 @@ struct TabNavigationView: View {
 
     // MARK: - Screens
 
+    @ViewBuilder
     private func screen(_ route: AccountRoute) -> some View {
+        if route == .friends || route == .notifications {
+            let active = scenePhase == .active && (viewModel.path.last ?? root) == route
+            scrollContent(route)
+                .scrollBounceBehavior(.always, axes: .vertical)
+                .refreshable {
+                    await invitations.refresh()
+                }
+                .task(id: active) {
+                    if active { await invitations.observe() }
+                }
+        } else {
+            scrollContent(route)
+        }
+    }
+
+    private func scrollContent(_ route: AccountRoute) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 switch route {

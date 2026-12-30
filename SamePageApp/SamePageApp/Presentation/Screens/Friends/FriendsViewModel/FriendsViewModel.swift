@@ -24,6 +24,8 @@ final class FriendsViewModel: ObservableObject {
     private let respond: RespondToInvitationUseCase
     private var owner: UUID?
     private var generation = UUID()
+    private var directory: [PublicUser] = []
+    private var accepted: [PublicUser] = []
 
     // MARK: - Init
 
@@ -38,6 +40,8 @@ final class FriendsViewModel: ObservableObject {
     func reset(owner: UUID?) {
         self.owner = owner
         generation = UUID()
+        directory = []
+        accepted = []
         users = []
         incoming = []
         outgoing = []
@@ -53,28 +57,45 @@ final class FriendsViewModel: ObservableObject {
         outgoing.contains { $0.receiver.id == user.id }
     }
 
-    func refresh() async {
-        guard let owner, busy == false else { return }
+    func observe(interval: Duration = .seconds(5)) async {
+        guard let owner else { return }
+        await refresh()
+        while self.owner == owner && Task.isCancelled == false {
+            do {
+                try await Task.sleep(for: interval)
+            } catch { return }
+            guard self.owner == owner else { return }
+            if loading == false { await refresh(silently: true) }
+        }
+    }
+
+    func refresh(silently: Bool = false) async {
+        guard let owner, busy == false, Task.isCancelled == false else { return }
         let current = UUID()
         generation = current
-        loading = true
-        error = nil
-        directoryError = nil
+        if !silently { loading = true }
         defer { if current == generation { loading = false } }
         do {
             let result = try await load.execute(owner: owner)
-            guard current == generation else { return }
+            guard current == generation, Task.isCancelled == false else { return }
             incoming = result.incoming
             outgoing = result.outgoing
+            accepted = result.friends
+            friends = Set(accepted.map(\.id))
             loaded = true
+            error = nil
+            updateUsers()
         } catch {
             guard current == generation, Task.isCancelled == false else { return }
             self.error = message(error)
         }
+        if silently && directoryError == nil && loaded { return }
         do {
             let result = try await load.users(owner: owner)
-            guard current == generation else { return }
-            users = result
+            guard current == generation, Task.isCancelled == false else { return }
+            directory = result
+            directoryError = nil
+            updateUsers()
         } catch {
             if current == generation && Task.isCancelled == false { directoryError = message(error) }
         }
@@ -94,8 +115,14 @@ final class FriendsViewModel: ObservableObject {
 
     // MARK: - Private Methods
 
+    private func updateUsers() {
+        var seen = Set<UUID>()
+        users = (accepted + directory).filter { seen.insert($0.id).inserted }
+    }
+
     private func perform(peer: PublicUser, action: (UUID) async throws -> FriendInvitation) async {
         guard let owner, busy == false, loading == false else { return }
+        generation = UUID()
         let current = generation
         busy = true
         error = nil
