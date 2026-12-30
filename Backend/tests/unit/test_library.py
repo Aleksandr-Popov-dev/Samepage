@@ -125,3 +125,16 @@ async def test_status_changes(repo: MagicMock, old: str, new: str) -> None:
     )
     assert result.progress == (1 if new == "finished" else 0 if old == "finished" else 0.3)
     assert result.status == new and before <= result.updated_at <= datetime.now(UTC)
+
+
+async def test_delete_requires_ownership(repo: MagicMock) -> None:
+    owner, book = uuid4(), uuid4()
+    service = LibraryService(repo)
+    repo.remove_entry.return_value = False
+    with pytest.raises(DomainError) as error:
+        await service.delete_book(owner, book)
+    assert error.value.code == ErrorCode.BOOK_NOT_FOUND
+    repo.delete_unreferenced.assert_not_awaited()
+    repo.remove_entry.return_value = True
+    await service.delete_book(owner, book)
+    repo.delete_unreferenced.assert_awaited_once_with(book)

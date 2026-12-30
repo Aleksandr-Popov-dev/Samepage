@@ -105,3 +105,11 @@ async def update_status(
     book_id: UUID, body: StatusUpdate, user: CurrentUser, service: Library
 ) -> LibraryItem:
     return await service.update_status(user.id, book_id, body)
+
+
+@router.delete(
+    "/me/library/{book_id}", status_code=204,
+    responses={code: {"model": ErrorResponse} for code in (401, 404, 422)},
+)
+async def delete_book(book_id: UUID, user: CurrentUser, service: Library) -> None:
+    await service.delete_book(user.id, book_id)

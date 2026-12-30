@@ -544,3 +544,57 @@ async def test_status_endpoint(
         json={"status": "reading", "progress": 0, "updated_at": previous},
     )
     assert reading.json()["status"] == "reading" and reading.json()["progress"] == 0
+
+
+@pytest.mark.parametrize("status", [None, "pending", "reading", "postponed", "rejected"])
+async def test_delete_and_recommendations(
+    app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient, status: str | None
+) -> None:
+    book = UUID((await client.post(URL, json=payload())).json()["book_id"])
+    path = f"{URL}/{book}"
+    assert (await client.delete(path, headers=headers(app, users[1]))).status_code == 404
+    if status:
+        async with app.state.session_factory.begin() as session:
+            session.add(Recommendation(
+                sender_id=users[0], receiver_id=users[1], book_id=book, status=status,
+                responded_at=None if status == "pending" else datetime.now(UTC),
+            ))
+    response = await client.delete(path)
+    assert response.status_code == 204 and response.content == b""
+    repeat = await client.delete(path)
+    assert repeat.status_code == 404 and repeat.json()["error"]["code"] == "book_not_found"
+    async with app.state.session_factory() as session:
+        assert (await session.get(Book, book) is not None) == bool(status)
+        assert (await session.get(BookContent, book) is not None) == bool(status)
+        assert await session.scalar(select(UserBook).where(UserBook.book_id == book)) is None
+
+
+async def test_delete_while_another_owner_adds(
+    app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient
+) -> None:
+    book = UUID((await client.post(URL, json=payload())).json()["book_id"])
+    started = asyncio.Event()
+    cleanup = LibraryRepository.delete_unreferenced
+
+    async def concurrent(repo: LibraryRepository, book_id: UUID) -> None:
+        started.set()
+        await cleanup(repo, book_id)
+
+    with patch.object(LibraryRepository, "delete_unreferenced", concurrent):
+        async with app.state.session_factory.begin() as session:
+            session.add(UserBook(
+                user_id=users[1], book_id=book, dedup_key="test", status="postponed"
+            ))
+            await session.flush()
+            deletion = asyncio.create_task(client.delete(f"{URL}/{book}"))
+            await asyncio.wait_for(started.wait(), timeout=5)
+        assert (await asyncio.wait_for(deletion, timeout=5)).status_code == 204
+    async with app.state.session_factory() as session:
+        assert await session.get(BookContent, book) is not None
+        assert await session.scalar(
+            select(UserBook.user_id).where(UserBook.book_id == book)
+        ) == users[1]
+    result = await client.delete(f"{URL}/{book}", headers=headers(app, users[1]))
+    assert result.status_code == 204
+    async with app.state.session_factory() as session:
+        assert await session.get(BookContent, book) is None

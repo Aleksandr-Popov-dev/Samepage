@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -139,3 +139,25 @@ class LibraryRepository:
         )
         row = (await self.session.execute(query)).one_or_none()
         return (row.Book, row.UserBook) if row else None
+
+    async def remove_entry(self, user_id: UUID, book_id: UUID) -> bool:
+        statement = (
+            delete(UserBook)
+            .where(UserBook.user_id == user_id, UserBook.book_id == book_id)
+            .returning(UserBook.id)
+        )
+        return await self.session.scalar(statement) is not None
+
+    async def delete_unreferenced(self, book_id: UUID) -> None:
+        # FOR UPDATE ждёт KEY SHARE внешних ключей. Следующий запрос
+        # увидит ссылки, зафиксированные за время ожидания.
+        await self.session.scalar(
+            select(Book.id).where(Book.id == book_id).with_for_update()
+        )
+        await self.session.execute(
+            delete(Book).where(
+                Book.id == book_id,
+                ~select(UserBook.id).where(UserBook.book_id == book_id).exists(),
+                ~select(Recommendation.id).where(Recommendation.book_id == book_id).exists(),
+            )
+        )

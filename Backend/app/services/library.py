@@ -140,3 +140,10 @@ class LibraryService:
             entry.status = body.status
             entry.updated_at = datetime.now(UTC)
             return self._item(book, entry)
+
+    async def delete_book(self, user_id: UUID, book_id: UUID) -> None:
+        async with self.repository.session.begin():
+            await self.repository.lock_owner(user_id)
+            if not await self.repository.remove_entry(user_id, book_id):
+                raise LibraryBookNotFound()
+            await self.repository.delete_unreferenced(book_id)
