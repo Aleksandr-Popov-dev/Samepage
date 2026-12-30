@@ -138,3 +138,11 @@ async def test_delete_requires_ownership(repo: MagicMock) -> None:
     repo.remove_entry.return_value = True
     await service.delete_book(owner, book)
     repo.delete_unreferenced.assert_awaited_once_with(book)
+
+
+async def test_other_library_excludes_self(repo: MagicMock) -> None:
+    uid = uuid4()
+    with pytest.raises(DomainError) as error:
+        await LibraryService(repo).list_entries(uid, LibraryQuery(status="reading"), viewer=uid)
+    assert error.value.code == ErrorCode.USER_NOT_FOUND
+    repo.list_entries.assert_not_called()

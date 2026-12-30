@@ -54,7 +54,8 @@ class FriendsRepository:
         return total or 0, [(r, u) for r, u in await self.session.execute(query)]
 
     async def profiles(
-        self, uid: UUID, limit: int, offset: int, term: str | None = None
+        self, uid: UUID, limit: int, offset: int, term: str | None = None,
+        target: UUID | None = None,
     ) -> tuple[int, list[tuple[User, str, UserBook | None, Book | None]]]:
         sender, receiver = FriendRequest.sender_id, FriendRequest.receiver_id
         status = FriendRequest.status
@@ -71,7 +72,9 @@ class FriendsRepository:
         matches = select(User.id, relationship.label("relation")).outerjoin(
             FriendRequest, pair
         ).where(User.id != uid)
-        if term is None:
+        if target is not None:
+            matches = matches.where(User.id == target)
+        elif term is None:
             matches = matches.where(status == "accepted")
         else:
             matches = matches.where(or_(

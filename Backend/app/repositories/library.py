@@ -5,7 +5,6 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Book, BookContent, Recommendation, User, UserBook
-from app.repositories.pagination import page_query
 
 
 class LibraryRepository:
@@ -33,6 +32,9 @@ class LibraryRepository:
         row = (await self.session.execute(query)).first()
         return (row.Book, row.UserBook) if row else None
 
+    async def has_user(self, uid: UUID) -> bool:
+        return await self.session.get(User, uid) is not None
+
     async def list_entries(
         self, user_id: UUID, status: str, limit: int, offset: int
     ) -> tuple[list[tuple[Book, UserBook]], int]:
@@ -40,11 +42,12 @@ class LibraryRepository:
         total = await self.session.scalar(
             select(func.count()).select_from(UserBook).where(*filters)
         )
-        query = page_query(
+        query = (
             select(Book, UserBook)
             .join(UserBook, UserBook.book_id == Book.id)
-            .where(*filters),
-            UserBook.updated_at.desc(), UserBook.id, limit=limit, offset=offset,
+            .where(*filters)
+            .order_by(UserBook.updated_at.desc(), UserBook.id.desc())
+            .limit(limit).offset(offset)
         )
         rows = await self.session.execute(query)
         return [(row.Book, row.UserBook) for row in rows], total or 0

@@ -598,3 +598,38 @@ async def test_delete_while_another_owner_adds(
     assert result.status_code == 204
     async with app.state.session_factory() as session:
         assert await session.get(BookContent, book) is None
+
+
+async def test_public_profile_and_shelves(
+    app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient
+) -> None:
+    a, b = users
+    other = headers(app, b)
+    path = f"/api/v1/users/{b}"
+    for uid in (a, uuid4()):
+        for suffix in ("", "/library?status=reading"):
+            response = await client.get(f"/api/v1/users/{uid}{suffix}")
+            assert response.status_code == 404
+            assert response.json()["error"]["code"] == "user_not_found"
+    assert (await client.get(path + "/library")).status_code == 422
+    for status in ("finished", "postponed", "reading", "reading"):
+        body = {**payload(), "title": uuid4().hex, "status": status, "progress": 0.32,
+                "updated_at": "2026-01-01T00:00:00Z"}
+        assert (await client.post(URL, headers=other, json=body)).status_code == 201
+        page = (await client.get(path + "/library", params={"status": status})).json()
+        item = page["items"][0]
+        assert item["progress"] == (1 if status == "finished" else 0.32)
+        assert "chapters" not in item and item["status"] == status
+    assert page["total"] == 2
+    before = (await client.get(path)).json()
+    assert before["relationship"] == "none" and before["current_book"] is None
+    assert "email" not in before["user"]
+    requests = "/api/v1/friends/requests"
+    row = (await client.post(requests, json={"username": b.hex})).json()
+    assert (await client.get(path)).json()["relationship"] == "outgoing"
+    await client.post(f"{requests}/{row['id']}/accept", headers=other)
+    after = (await client.get(path)).json()
+    assert after["relationship"] == "friend"
+    assert after["current_book"]["book_id"] == item["book_id"]
+    assert after["current_book"]["progress"] == item["progress"]
+    assert (await client.get(f"/api/v1/books/{item['book_id']}/content")).status_code == 404

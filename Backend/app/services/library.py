@@ -23,9 +23,13 @@ class LibraryService:
         self.repository = repository
 
     async def list_entries(
-        self, user_id: UUID, query: LibraryQuery
+        self, user_id: UUID, query: LibraryQuery, *, viewer: UUID | None = None
     ) -> Page[LibraryItem]:
         async with self.repository.session.begin():
+            if viewer is not None and (
+                viewer == user_id or not await self.repository.has_user(user_id)
+            ):
+                raise DomainError(ErrorCode.USER_NOT_FOUND)
             rows, total = await self.repository.list_entries(
                 user_id, query.status, query.limit, query.offset
             )

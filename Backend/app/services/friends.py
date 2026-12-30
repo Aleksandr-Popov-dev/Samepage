@@ -82,11 +82,18 @@ class FriendsService:
             total=page.total, limit=limit, offset=offset,
         )
 
+    async def profile(self, user: User, target: UUID) -> UserProfile:
+        page = await self.profiles(user, 1, 0, target=target)
+        if not page.items:
+            raise DomainError(ErrorCode.USER_NOT_FOUND)
+        return page.items[0]
+
     async def profiles(
-        self, user: User, limit: int, offset: int, term: str | None = None
+        self, user: User, limit: int, offset: int, term: str | None = None,
+        target: UUID | None = None,
     ) -> Page[UserProfile]:
         async with self.repository.session.begin():
-            total, rows = await self.repository.profiles(user.id, limit, offset, term)
+            total, rows = await self.repository.profiles(user.id, limit, offset, term, target)
             items = []
             for peer, relation, entry, book in rows:
                 current = None

@@ -1,13 +1,16 @@
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Query, UploadFile
 
 from app.api.dependencies.auth import Auth, CurrentUser
 from app.api.dependencies.friends import Friends
+from app.api.dependencies.library import Library
 from app.domain.avatar import MAX_AVATAR_BYTES
 from app.schemas.auth import UpdateProfile, UserMe
 from app.schemas.common import ErrorResponse, Page
 from app.schemas.friends import SearchQuery, UserProfile
+from app.schemas.library import LibraryItem, LibraryQuery
 
 router = APIRouter(
     prefix="/users", tags=["users"], responses={401: {"model": ErrorResponse}}
@@ -38,3 +41,18 @@ async def search(
     user: CurrentUser, friends: Friends, query: Annotated[SearchQuery, Query()]
 ) -> Page[UserProfile]:
     return await friends.profiles(user, query.limit, query.offset, query.q)
+
+
+@router.get("/{user_id}", responses={404: {"model": ErrorResponse}})
+async def other_profile(
+    user_id: UUID, user: CurrentUser, friends: Friends
+) -> UserProfile:
+    return await friends.profile(user, user_id)
+
+
+@router.get("/{user_id}/library", responses={404: {"model": ErrorResponse}})
+async def other_library(
+    user_id: UUID, user: CurrentUser, library: Library,
+    query: Annotated[LibraryQuery, Query()],
+) -> Page[LibraryItem]:
+    return await library.list_entries(user_id, query, viewer=user.id)
