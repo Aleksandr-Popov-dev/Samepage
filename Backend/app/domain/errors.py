@@ -2,6 +2,12 @@ from enum import StrEnum
 
 
 class ErrorCode(StrEnum):
+    SELF_FRIEND_REQUEST = "self_friend_request"
+    USER_NOT_FOUND = "user_not_found"
+    REQUEST_ALREADY_SENT = "request_already_sent"
+    ALREADY_FRIENDS = "already_friends"
+    FRIEND_REQUEST_NOT_FOUND = "friend_request_not_found"
+    FRIEND_REQUEST_ALREADY_HANDLED = "friend_request_already_handled"
     AVATAR_TOO_LARGE = "avatar_too_large"
     UNSUPPORTED_AVATAR_FORMAT = "unsupported_avatar_format"
     NO_CURRENT_BOOK = "no_current_book"

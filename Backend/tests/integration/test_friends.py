@@ -1,0 +1,135 @@
+import asyncio
+from collections.abc import AsyncIterator
+from datetime import UTC, datetime
+from uuid import UUID, uuid4
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import delete
+
+from app.core.config import Settings
+from app.core.security import create_access_token
+from app.main import create_app
+from app.models import User
+
+URL = "/api/v1/friends/requests"
+
+@pytest.fixture(scope="module", autouse=True)
+def migrate(settings: Settings) -> None:
+    with pytest.MonkeyPatch.context() as env:
+        env.setenv("DATABASE_URL", settings.database_url.get_secret_value())
+        command.upgrade(Config("alembic.ini"), "head")
+
+
+@pytest.fixture
+async def app(settings: Settings) -> AsyncIterator[FastAPI]:
+    application = create_app(settings)
+    async with application.router.lifespan_context(application):
+        yield application
+
+
+@pytest.fixture
+async def users(app: FastAPI) -> AsyncIterator[tuple[UUID, UUID]]:
+    ids = uuid4(), uuid4()
+    async with app.state.session_factory.begin() as session:
+        for uid in ids:
+            session.add(
+                User(
+                    id=uid,
+                    username=uid.hex,
+                    email=f"{uid}@example.org",
+                    password_hash="unused",
+                )
+            )
+    yield ids
+    async with app.state.session_factory.begin() as session:
+        await session.execute(delete(User).where(User.id.in_(ids)))
+
+
+def headers(app: FastAPI, uid: UUID) -> dict[str, str]:
+    token = create_access_token(
+        uid, datetime.now(UTC), 120, app.state.settings.jwt_secret.get_secret_value()
+    )
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture
+async def client(app: FastAPI, users: tuple[UUID, UUID]) -> AsyncIterator[AsyncClient]:
+    async with AsyncClient(
+        transport=ASGITransport(app=app, raise_app_exceptions=False),
+        base_url="http://test",
+        headers=headers(app, users[0]),
+    ) as api:
+        yield api
+
+
+async def test_requests(
+    app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient
+) -> None:
+    a, b = users
+    other = headers(app, b)
+    body = {"username": b.hex.upper()}
+    assert (await client.get(URL)).status_code == 422
+    assert (await client.get(URL + "?direction=invalid")).status_code == 422
+    assert (await client.post(URL, json={"username": a.hex})).status_code == 400
+    assert (await client.post(URL, json={"username": uuid4().hex})).status_code == 404
+    sent = await client.post(URL, json=body)
+    assert sent.status_code == 201
+    row = sent.json()
+    assert row["status"] == "pending" and row["responded_at"] is None
+    assert "email" not in row["sender"] and "email" not in row["receiver"]
+    duplicate = await client.post(URL, json=body)
+    assert duplicate.status_code == 409
+    assert duplicate.json()["error"]["code"] == "request_already_sent"
+    incoming, outgoing = URL + "?direction=incoming", URL + "?direction=outgoing"
+    assert (await client.get(incoming)).json()["items"] == []
+    assert (await client.get(outgoing)).json()["items"] == [row]
+    assert (await client.get(incoming, headers=other)).json()["items"] == [row]
+    path = f"{URL}/{row['id']}"
+    assert (await client.post(path + "/accept")).status_code == 404
+    rejected = await client.post(path + "/reject", headers=other)
+    assert rejected.json()["status"] == "rejected"
+    assert rejected.json()["responded_at"]
+    assert (await client.get(outgoing)).json()["total"] == 0
+    repeat = await client.post(URL, headers=other, json={"username": a.hex})
+    assert repeat.status_code == 201
+    new = repeat.json()
+    assert new["created_at"] > row["created_at"] and new["responded_at"] is None
+    assert new["sender"]["id"] == str(b)
+    crossed = await client.post(URL, json=body)
+    assert crossed.status_code == 200 and crossed.json()["status"] == "accepted"
+    assert crossed.json()["id"] == new["id"]
+    assert (await client.post(URL, json=body)).json()["error"]["code"] == "already_friends"
+    assert (await client.get(incoming)).json()["total"] == 0
+    client.headers.clear()
+    assert (await client.get(incoming)).status_code == 401
+
+
+async def test_racing_answers(
+    app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient
+) -> None:
+    other = headers(app, users[1])
+    row = (await client.post(URL, json={"username": users[1].hex})).json()
+    answers = await asyncio.gather(*(
+        client.post(f"{URL}/{row['id']}/{action}", headers=other)
+        for action in ("accept", "reject")
+    ))
+    assert sorted(r.status_code for r in answers) == [200, 409]
+    conflict = next(r for r in answers if r.status_code == 409)
+    assert conflict.json()["error"]["code"] == "friend_request_already_handled"
+
+
+async def test_racing_senders(
+    app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient
+) -> None:
+    a, b = users
+    results = await asyncio.gather(
+        client.post(URL, json={"username": b.hex}),
+        client.post(URL, headers=headers(app, b), json={"username": a.hex}),
+    )
+    assert sorted(r.status_code for r in results) == [200, 201]
+    assert results[0].json()["id"] == results[1].json()["id"]
+    assert {r.json()["status"] for r in results} == {"pending", "accepted"}

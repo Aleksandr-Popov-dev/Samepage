@@ -11,6 +11,12 @@ from app.schemas.common import ErrorDetail, ErrorResponse
 logger = logging.getLogger(__name__)
 
 DOMAIN_ERRORS = {
+    ErrorCode.SELF_FRIEND_REQUEST: (400, "Нельзя отправить запрос самому себе"),
+    ErrorCode.USER_NOT_FOUND: (404, "Пользователь не найден"),
+    ErrorCode.REQUEST_ALREADY_SENT: (409, "Запрос уже отправлен"),
+    ErrorCode.ALREADY_FRIENDS: (409, "Вы уже друзья"),
+    ErrorCode.FRIEND_REQUEST_NOT_FOUND: (404, "Запрос не найден"),
+    ErrorCode.FRIEND_REQUEST_ALREADY_HANDLED: (409, "Запрос уже обработан"),
     ErrorCode.AVATAR_TOO_LARGE: (422, "Файл больше 5 МБ"),
     ErrorCode.UNSUPPORTED_AVATAR_FORMAT: (422, "Поддерживаются JPEG, PNG и HEIC"),
     ErrorCode.NO_CURRENT_BOOK: (404, "Нет книги, которую вы сейчас читаете"),
