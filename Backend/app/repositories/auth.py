@@ -93,3 +93,7 @@ class AuthRepository:
             .execution_options(populate_existing=True)
         )
         return (await self.session.scalars(query)).one()
+
+    async def others(self, user_id: UUID) -> list[User]:
+        query = select(User).where(User.id != user_id).order_by(User.username)
+        return list(await self.session.scalars(query))

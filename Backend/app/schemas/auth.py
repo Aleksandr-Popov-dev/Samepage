@@ -38,12 +38,15 @@ class RefreshTokenRequest(ApiModel):
     refresh_token: SecretStr
 
 
-class UserMe(ApiModel):
+class UserPublic(ApiModel):
     id: UUID
     username: str
-    email: str
     full_name: str
     avatar_url: str | None
+
+
+class UserMe(UserPublic):
+    email: str
 
 
 class AuthResponse(ApiModel):

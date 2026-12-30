@@ -16,7 +16,7 @@ from app.domain.avatar import avatar_extension
 from app.domain.errors import DomainError, ErrorCode
 from app.models import RefreshToken, User
 from app.repositories.auth import AuthRepository
-from app.schemas.auth import AuthResponse, UserMe
+from app.schemas.auth import AuthResponse, UserMe, UserPublic
 from app.services.avatar import AvatarFile
 
 logger = logging.getLogger(__name__)
@@ -153,14 +153,21 @@ class AuthService:
         )
 
     def profile(self, user: User) -> UserMe:
+        return UserMe(email=user.email, **self.public_profile(user).model_dump())
+
+    async def others(self, user: User) -> list[UserPublic]:
+        async with self.repository.session.begin():
+            users = await self.repository.others(user.id)
+            return [self.public_profile(other) for other in users]
+
+    def public_profile(self, user: User) -> UserPublic:
         avatar_url = None
         if user.avatar_path:
             base = str(self.settings.media_base_url).rstrip("/")
             version = user.updated_at.timestamp()
             avatar_url = f"{base}/{user.avatar_path}?v={version}"
-        return UserMe(
+        return UserPublic(
             id=user.id,
-            email=user.email,
             username=user.username,
             full_name=user.full_name,
             avatar_url=avatar_url,
