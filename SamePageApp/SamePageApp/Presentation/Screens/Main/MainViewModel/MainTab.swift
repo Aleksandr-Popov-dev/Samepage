@@ -5,9 +5,9 @@ enum MainTab: String, CaseIterable {
 
     var icon: String {
         switch self {
-        case .book: "book.fill"
-        case .friends: "person.2.fill"
-        case .profile: "person.fill"
+        case .book: "book"
+        case .friends: "person.2"
+        case .profile: "person"
         }
     }
 }

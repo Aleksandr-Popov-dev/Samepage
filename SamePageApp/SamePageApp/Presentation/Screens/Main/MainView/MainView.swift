@@ -21,7 +21,8 @@ struct MainView: View {
                     .id(user.id)
             } else if viewModel.selected != .book {
                 AuthSessionView(viewModel: auth)
-                    .padding(.bottom, 70)
+                    .padding(.bottom, Theme.panelClearance)
+                    .background(AccountBackground())
             }
         }
         .overlay(alignment: .bottom) {
@@ -29,6 +30,9 @@ struct MainView: View {
                 MainTabBarView(viewModel: viewModel)
             }
         }
+        .background(Color.black.ignoresSafeArea())
+        .tint(Theme.accent)
+        .foregroundStyle(Theme.text)
         .preferredColorScheme(.dark)
     }
 }

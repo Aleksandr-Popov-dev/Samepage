@@ -12,11 +12,12 @@ struct MainTabBarView: View {
                 } label: {
                     VStack(spacing: 3) {
                         Image(systemName: tab.icon)
-                        Text(tab.rawValue).font(.caption)
+                            .font(.system(size: 22, weight: selected ? .semibold : .regular))
+                        Text(tab.rawValue).font(.system(size: 11, weight: .medium))
                     }
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .foregroundStyle(selected ? Color.black : Color.white)
-                    .background(selected ? Color.orange : Color.clear, in: Capsule())
+                    .frame(maxWidth: .infinity, minHeight: 56)
+                    .foregroundStyle(selected ? Color.black : Color(white: 0.76))
+                    .background(selected ? Theme.accent : Color.clear, in: Capsule())
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -24,9 +25,11 @@ struct MainTabBarView: View {
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .padding(4)
-        .frame(maxWidth: 320)
-        .background(.regularMaterial, in: Capsule())
+        .padding(5)
+        .frame(maxWidth: 332)
+        .background(Color(white: 0.11).opacity(0.9), in: Capsule())
+        .background(.ultraThinMaterial, in: Capsule())
+        .shadow(color: .black.opacity(0.42), radius: 13, y: 6)
         .padding(.horizontal, 12)
         .padding(.bottom, 4)
     }

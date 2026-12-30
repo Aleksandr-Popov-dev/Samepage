@@ -81,9 +81,11 @@ struct TabNavigationView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding()
-            .padding(.bottom, 76)
+            .padding(.horizontal, 22).padding(.vertical, 16)
+            .padding(.bottom, Theme.panelClearance)
         }
+        .background(AccountBackground())
+        .toolbarBackground(.hidden, for: .navigationBar)
         .scrollPosition(Binding(
             get: { viewModel.position(for: route) },
             set: { viewModel.setPosition($0, for: route) }
@@ -103,7 +105,7 @@ struct TabNavigationView: View {
                         Label("Уведомления", systemImage: "bell")
                             .overlay(alignment: .topTrailing) {
                                 if invitations.hasNotifications {
-                                    Circle().fill(.orange).frame(width: 9, height: 9)
+                                    Circle().fill(Theme.accent).frame(width: 9, height: 9)
                                 }
                             }
                     }
@@ -135,14 +137,14 @@ struct TabNavigationView: View {
             ProfileHeaderView(user: user) { viewModel.present(.edit) }
         }
         HStack {
-            Text("Библиотека").font(.title2.bold())
+            Text("Библиотека").font(Theme.section)
             Spacer()
             LibraryUploadView(showsResult: false)
             Button("Выгрузить книги из папки", systemImage: "folder") {
                 viewModel.present(.folder)
             }
             .labelStyle(.iconOnly)
-            .tint(.orange)
+            .tint(Theme.accent)
         }
         LibraryView()
         LibraryUploadView(showsResult: true)
