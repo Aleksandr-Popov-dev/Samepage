@@ -107,20 +107,20 @@ struct TabNavigationView: View {
                     .tint(.orange)
                 }
             }
-            Picker("Библиотека", selection: Binding(
-                get: { viewModel.section(for: route) },
-                set: { viewModel.select($0, for: route) }
-            )) {
-                ForEach(LibrarySection.allCases, id: \.self) { section in
-                    Text(section.rawValue).tag(section)
-                }
-            }
-            .pickerStyle(.segmented)
-            Button("Меню книги", systemImage: "book") {
-                viewModel.present(route == .profile ? .ownBook : .otherBook)
-            }
             if route == .profile {
+                LibraryView()
                 LibraryUploadView(showsResult: true)
+            } else {
+                Picker("Библиотека", selection: Binding(
+                    get: { viewModel.section(for: route) },
+                    set: { viewModel.select($0, for: route) }
+                )) {
+                    ForEach(LibrarySection.allCases, id: \.self) { section in
+                        Text(section.rawValue).tag(section)
+                    }
+                }
+                .pickerStyle(.segmented)
+                Button("Меню книги", systemImage: "book") { viewModel.present(.otherBook) }
             }
         }
     }

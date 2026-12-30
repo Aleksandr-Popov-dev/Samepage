@@ -35,6 +35,11 @@ struct AppDependencies {
         )
     }
 
+    func makeLibraryViewModel() -> LibraryViewModel {
+        let repo = LibraryRepository(client: client, sessions: sessions, storage: currentBook.storage)
+        return LibraryViewModel(load: LoadLibraryUseCase(repository: repo))
+    }
+
     func makeFolderUploadViewModel() -> FolderUploadViewModel {
         let service = FolderService(bookmark: URL.applicationSupportDirectory.appending(path: "UploadFolder.bookmark"))
         let repo = FolderRepository(service: service, books: BookRepository(parser: EpubParserService()))

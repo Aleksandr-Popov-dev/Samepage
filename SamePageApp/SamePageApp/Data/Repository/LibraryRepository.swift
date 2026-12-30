@@ -99,3 +99,28 @@ extension LibraryRepository: BookDownloadRepositoryProtocol {
         }
     }
 }
+
+// MARK: - Library
+
+extension LibraryRepository: LibraryListRepositoryProtocol {
+    func page(status: LibraryBookStatus, offset: Int, limit: Int) async throws -> (items: [LibraryItem], total: Int) {
+        guard let userID = try await currentUserID() else { throw CancellationError() }
+        let request = APIRequest(method: .get, path: "me/library", query: [
+            URLQueryItem(name: "status", value: status.rawValue),
+            URLQueryItem(name: "limit", value: String(limit)),
+            URLQueryItem(name: "offset", value: String(offset))
+        ], userID: userID)
+        let page = try await client.send(request, as: LibraryPageDTO.self)
+        guard page.offset == offset, page.limit == limit, page.total >= 0,
+              page.items.count <= limit else { throw APIError.invalidResponse }
+        let items = try page.items.map { dto in
+            guard dto.status == status.rawValue, (0...1).contains(dto.progress),
+                  let date = try? Date(dto.updatedAt, strategy: .iso8601) else { throw APIError.invalidResponse }
+            return LibraryItem(
+                id: dto.bookId, title: dto.title, author: dto.author, language: dto.language,
+                status: status, progress: dto.progress, updatedAt: date
+            )
+        }
+        return (items, page.total)
+    }
+}

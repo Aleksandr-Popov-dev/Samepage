@@ -69,13 +69,7 @@ final class TabNavigationUITests: XCTestCase {
             title("Выгрузка из папки")
             tap("Закрыть")
         }
-        tap("Меню книги")
-        tap("Удалить")
-        title("Удалить книгу из библиотеки?")
-        tap("Отмена")
-        tap("Порекомендовать")
-        title("Выберите друга")
-        tap("Закрыть")
+        XCTAssertTrue(app.buttons["Отложенное"].isSelected)
 
         tap("Друзья")
         title("Профиль друга")

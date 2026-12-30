@@ -3,3 +3,13 @@ enum LibrarySection: String, CaseIterable {
     case finished = "Прочитано"
     case postponed = "Отложенное"
 }
+
+extension LibrarySection {
+    var status: LibraryBookStatus {
+        switch self {
+        case .reading: .reading
+        case .finished: .finished
+        case .postponed: .postponed
+        }
+    }
+}

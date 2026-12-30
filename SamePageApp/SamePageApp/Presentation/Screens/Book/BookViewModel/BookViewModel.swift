@@ -11,6 +11,7 @@ final class BookViewModel: ObservableObject {
     @Published private(set) var isImporting = false
     @Published private(set) var pagination: BookPagination?
     @Published private(set) var isPaginating = false
+    @Published private(set) var syncCount = 0
     @Published private(set) var errorMessage: String?
     @Published private(set) var status: BookStatus?
 
@@ -312,6 +313,7 @@ final class BookViewModel: ObservableObject {
                 ) { applied in
                     self?.resolveDuplicate(applied)
                 }
+                if Task.isCancelled == false { self?.syncCount += 1 }
             } catch is CancellationError {
                 // Смена пользователя или книги отменяет только текущую отправку.
             } catch {
