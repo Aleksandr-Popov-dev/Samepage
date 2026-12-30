@@ -3,6 +3,7 @@ import SwiftUI
 struct TabNavigationView: View {
     @EnvironmentObject private var auth: AuthViewModel
     @EnvironmentObject private var folder: FolderUploadViewModel
+    @EnvironmentObject private var invitations: FriendsViewModel
     let root: AccountRoute
     @ObservedObject var viewModel: TabNavigationViewModel
 
@@ -12,6 +13,9 @@ struct TabNavigationView: View {
                 .navigationDestination(for: AccountRoute.self) { route in
                     screen(route)
                 }
+        }
+        .task {
+            if root == .friends || root == .notifications { await invitations.refresh() }
         }
         .sheet(item: Binding(get: { viewModel.sheet }, set: viewModel.present)) { window in
             if window == .edit, let user = auth.session?.user {
@@ -36,14 +40,9 @@ struct TabNavigationView: View {
             VStack(alignment: .leading, spacing: 24) {
                 switch route {
                 case .friends:
-                    NavigationLink(value: AccountRoute.friendProfile) {
-                        Label(AccountRoute.friendProfile.title, systemImage: "person.2")
-                    }
-                    NavigationLink(value: AccountRoute.otherProfile) {
-                        Label("Профиль другого пользователя", systemImage: "person")
-                    }
+                    FriendsView(notifications: false)
                 case .notifications:
-                    EmptyView()
+                    FriendsView(notifications: true)
                 case .profile, .friendProfile, .otherProfile:
                     profile(route)
                 }
@@ -69,6 +68,11 @@ struct TabNavigationView: View {
                 case .friends:
                     NavigationLink(value: AccountRoute.notifications) {
                         Label("Уведомления", systemImage: "bell")
+                            .overlay(alignment: .topTrailing) {
+                                if invitations.hasNotifications {
+                                    Circle().fill(.orange).frame(width: 9, height: 9)
+                                }
+                            }
                     }
                 case .profile:
                     Button("Выйти", systemImage: "rectangle.portrait.and.arrow.right") {
@@ -128,7 +132,7 @@ struct TabNavigationView: View {
 
 #if DEBUG
 #Preview("Друзья") { MainView.preview(.friends, auth: .signedIn) }
-#Preview("Уведомления") { TabNavigationView(root: .notifications, viewModel: TabNavigationViewModel()) }
+#Preview("Уведомления") { FriendsView.preview(true) }
 #Preview("Профиль друга") { TabNavigationView(root: .friendProfile, viewModel: TabNavigationViewModel()) }
 #Preview("Чужой профиль") { TabNavigationView(root: .otherProfile, viewModel: TabNavigationViewModel()) }
 #Preview("Профиль") { MainView.preview(.profile, auth: .signedIn) }

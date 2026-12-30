@@ -35,6 +35,15 @@ struct AppDependencies {
         )
     }
 
+    func makeFriendsViewModel() -> FriendsViewModel {
+        let repository = FriendsRepository(client: client)
+        return FriendsViewModel(
+            load: LoadInvitationsUseCase(repository: repository),
+            send: SendInvitationUseCase(repository: repository),
+            respond: RespondToInvitationUseCase(repository: repository)
+        )
+    }
+
     func makeLibraryViewModel() -> LibraryViewModel {
         let repo = LibraryRepository(client: client, sessions: sessions, storage: currentBook.storage)
         return LibraryViewModel(

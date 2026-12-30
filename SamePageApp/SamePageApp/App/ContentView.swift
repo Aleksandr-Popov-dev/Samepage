@@ -5,12 +5,14 @@ struct ContentView: View {
     @StateObject private var auth: AuthViewModel
     @StateObject private var uploads: LibraryUploadViewModel
     @StateObject private var folder: FolderUploadViewModel
+    @StateObject private var friends: FriendsViewModel
     @StateObject private var library: LibraryViewModel
     @StateObject private var main = MainViewModel()
 
     init(dependencies: AppDependencies) {
         _uploads = StateObject(wrappedValue: dependencies.makeLibraryUploadViewModel())
         _folder = StateObject(wrappedValue: dependencies.makeFolderUploadViewModel())
+        _friends = StateObject(wrappedValue: dependencies.makeFriendsViewModel())
         _library = StateObject(wrappedValue: dependencies.makeLibraryViewModel())
         _book = StateObject(wrappedValue: dependencies.makeBookViewModel())
         _auth = StateObject(wrappedValue: dependencies.makeAuthViewModel())
@@ -21,12 +23,14 @@ struct ContentView: View {
             .environmentObject(uploads)
             .environmentObject(folder)
             .environmentObject(library)
+            .environmentObject(friends)
             .onChange(of: uploads.addedCount) { library.invalidate() }
             .onChange(of: folder.running) { wasRunning, running in
                 if wasRunning && running == false && (folder.summary?.added ?? 0) > 0 { library.invalidate() }
             }
             .onChange(of: book.syncCount) { library.invalidate() }
             .onChange(of: auth.session?.user.id) {
+                friends.reset(owner: auth.session?.user.id)
                 library.reset()
                 uploads.clear()
                 folder.resetSession(userID: auth.session?.user.id)

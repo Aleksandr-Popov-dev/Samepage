@@ -47,6 +47,12 @@ final class APIClient {
     private func makeRequest(_ input: APIRequest) async throws -> URLRequest {
         guard let baseURL else { throw APIError.unavailable }
         var url = baseURL.appending(path: input.path)
+        #if DEBUG
+        if input.localDirectory {
+            guard baseURL.host == "127.0.0.1" else { throw APIError.unavailable }
+            url = baseURL.deletingLastPathComponent().deletingLastPathComponent().appending(path: input.path)
+        }
+        #endif
         if input.query.isEmpty == false {
             url.append(queryItems: input.query)
         }

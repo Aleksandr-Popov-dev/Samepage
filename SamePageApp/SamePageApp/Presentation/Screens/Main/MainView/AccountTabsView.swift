@@ -18,12 +18,13 @@ struct AccountTabsView: View {
 }
 
 #if DEBUG
-#Preview("Друзья") { AccountTabsView(selected: .friends) }
+#Preview("Друзья") { MainView.preview(.friends, auth: .signedIn) }
 #Preview("Профиль") {
     AccountTabsView(selected: .profile)
         .environmentObject(AuthPreview.signedIn.makeViewModel())
         .environmentObject(AppDependencies().makeLibraryUploadViewModel())
         .environmentObject(AppDependencies().makeFolderUploadViewModel())
+        .environmentObject(AppDependencies().makeFriendsViewModel())
         .environmentObject(AppDependencies().makeLibraryViewModel())
 }
 #endif
