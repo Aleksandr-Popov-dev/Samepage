@@ -80,6 +80,6 @@ final class TabNavigationUITests: XCTestCase {
 
     @MainActor
     private func back() {
-        app.navigationBars.firstMatch.buttons.firstMatch.tap()
+        tap("Назад")
     }
 }

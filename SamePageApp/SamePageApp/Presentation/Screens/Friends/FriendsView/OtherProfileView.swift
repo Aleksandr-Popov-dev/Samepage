@@ -14,21 +14,21 @@ struct OtherProfileView: View {
         VStack(alignment: .leading, spacing: 20) {
             if let profile = model.profile, profile.id == target {
                 HStack(spacing: 16) {
-                    AvatarView(url: profile.user.avatarUrl, initials: profile.user.initials)
+                    AvatarView(url: profile.user.avatarUrl, initials: profile.user.initials, size: 74)
                     VStack(alignment: .leading, spacing: 6) {
                         if !profile.user.fullName.isEmpty {
-                            Text(profile.user.fullName).font(.title2.bold())
+                            Text(profile.user.fullName).font(.system(size: 21, weight: .bold))
                         }
-                        Text("@" + profile.user.username).foregroundStyle(.orange)
+                        Text("@" + profile.user.username).font(.system(size: 15)).foregroundStyle(Theme.peach)
                     }
                 }
                 action(profile.relationship)
-                    .buttonStyle(.borderedProminent)
-                    .tint(.orange)
-                    .foregroundStyle(.black)
+                    .buttonStyle(ActionButtonStyle(wide: true))
+                    .fontWeight(.bold)
+                    .padding(.bottom, 12)
                     .disabled(model.loading || friends.busy || model.performing != nil)
-                Text("Библиотека").font(.title2.bold())
-                if let feedback = model.feedback { Text(feedback) }
+                Text("Библиотека").font(Theme.section)
+                if let feedback = model.feedback { StatusMessage(text: feedback, success: true) }
                 LibraryShelfView(
                     selected: navigation.section(for: .person(target)), sections: model.sections,
                     loading: model.loading, error: model.error, actionError: model.actionError, performing: model.performing,
@@ -37,8 +37,8 @@ struct OtherProfileView: View {
                     present: model.present
                 )
             } else if let error = model.error {
-                Text(error)
-                Button("Повторить") { Task { await refresh() } }
+                StatusMessage(text: error)
+                Button("Повторить") { Task { await refresh() } }.buttonStyle(ActionButtonStyle(primary: false))
             } else {
                 ProgressView("Загрузка…")
             }

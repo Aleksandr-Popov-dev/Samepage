@@ -66,6 +66,7 @@ struct TabNavigationView: View {
     private func scrollContent(_ route: AccountRoute) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
+                header(route)
                 switch route {
                 case .friends:
                     FriendsView(notifications: false)
@@ -77,13 +78,6 @@ struct TabNavigationView: View {
                             .task(id: target) { await other.refresh(viewer: viewer, target: target) }
                     }
                 case .profile:
-                    HStack {
-                        Text("Профиль").font(.largeTitle.bold()).tracking(-1.15).accessibilityAddTraits(.isHeader)
-                        Spacer()
-                        Button("Выйти", systemImage: "rectangle.portrait.and.arrow.right") {
-                            Task { await auth.signOut() }
-                        }.roundIcon()
-                    }
                     profile
                 }
             }
@@ -103,32 +97,45 @@ struct TabNavigationView: View {
         } action: { _, offset in
             viewModel.rememberOffset(offset, for: route)
         }
-        .navigationTitle(isFriend(route) ? "Профиль друга" : route.title)
-        .toolbar(route == .profile ? .hidden : .visible, for: .navigationBar)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                switch route {
-                case .friends:
-                    NavigationLink(value: AccountRoute.notifications) {
-                        Label("Уведомления", systemImage: "bell")
-                            .overlay(alignment: .topTrailing) {
-                                if invitations.hasNotifications {
-                                    Circle().fill(Theme.accent).frame(width: 9, height: 9)
-                                }
+        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private func header(_ route: AccountRoute) -> some View {
+        HStack(spacing: 14) {
+            if route != root {
+                Button("Назад", systemImage: "chevron.left") {
+                    viewModel.setPath(Array(viewModel.path.dropLast()))
+                }.roundIcon()
+            }
+            Text(isFriend(route) ? "Профиль друга" : route.title)
+                .font(.system(size: route == root ? 34 : 28, weight: .bold)).tracking(-1)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            switch route {
+            case .friends:
+                NavigationLink(value: AccountRoute.notifications) {
+                    Label("Уведомления", systemImage: "bell").roundIcon()
+                        .overlay(alignment: .topTrailing) {
+                            if invitations.hasNotifications {
+                                Circle().fill(Theme.accent).frame(width: 9, height: 9).padding(4)
                             }
-                    }
-                case .profile:
-                    EmptyView()
-                case .person:
-                    if isFriend(route) {
-                        Button("Удалить из друзей", systemImage: "trash") {
-                            viewModel.confirmFriendRemoval(true)
                         }
-                        .disabled(other.loading || other.performing != nil || invitations.busy)
-                    }
-                case .notifications:
-                    EmptyView()
                 }
+            case .profile:
+                Button("Выйти", systemImage: "rectangle.portrait.and.arrow.right") {
+                    Task { await auth.signOut() }
+                }.roundIcon()
+            case .person:
+                if isFriend(route) {
+                    Button("Удалить из друзей", systemImage: "trash") {
+                        viewModel.confirmFriendRemoval(true)
+                    }
+                    .labelStyle(.iconOnly).foregroundStyle(Theme.error)
+                    .font(.system(size: 21)).frame(width: 44, height: 44)
+                    .disabled(other.loading || other.performing != nil || invitations.busy)
+                }
+            case .notifications:
+                EmptyView()
             }
         }
     }

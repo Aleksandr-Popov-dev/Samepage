@@ -13,8 +13,9 @@ struct FriendsView: View {
             ProgressView(model.loaded ? "Обновление…" : "Загрузка…")
         }
         if let message = model.error ?? (notifications ? nil : model.searchError) {
-            Text(message)
+            StatusMessage(text: message)
             Button("Повторить") { Task { await model.refresh() } }
+                .buttonStyle(ActionButtonStyle(primary: false))
         }
         if notifications {
             if let error = model.recommendationError { Text(error) }
@@ -32,7 +33,7 @@ struct FriendsView: View {
 
     private var searchField: some View {
         HStack {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted)
             TextField("Поиск по имени или username", text: Binding(
                 get: { model.query }, set: model.setQuery
             ))
@@ -44,42 +45,55 @@ struct FriendsView: View {
                     .labelStyle(.iconOnly)
             }
         }
-        .padding(12)
-        .background(.thinMaterial, in: Capsule())
+        .font(.system(size: 16)).frame(minHeight: 44).padding(.horizontal, 17)
+        .background(Color(white: 0.14).opacity(0.8), in: Capsule())
     }
 
     private var directory: some View {
-        LazyVStack(spacing: 16) {
+        LazyVStack(spacing: 28) {
             ForEach(model.users) { profile in
                 let user = profile.user
-                HStack {
+                HStack(spacing: 13) {
                     NavigationLink(value: AccountRoute.person(user.id)) {
-                        identity(user, reading: profile.currentBook, friend: profile.relationship == .friend)
+                        HStack(spacing: 13) {
+                            identity(user, reading: profile.currentBook, friend: profile.relationship == .friend)
+                            Spacer(minLength: 0)
+                            if profile.relationship == .friend {
+                                ReadingRing(progress: profile.currentBook?.progress)
+                            }
+                        }
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    Spacer()
-                    if profile.relationship == .friend {
-                        progress(profile.currentBook)
-                    } else if profile.relationship == .outgoing || model.sent(to: user) {
-                        Text("Запрос отправлен").foregroundStyle(.secondary)
-                    } else {
-                        Button("Добавить в друзья", systemImage: "plus.circle.fill") {
-                            Task { await model.invite(user) }
+                    if profile.relationship != .friend {
+                        if profile.relationship == .outgoing || model.sent(to: user) {
+                            Text("Запрос отправлен").font(.footnote).foregroundStyle(Theme.peach)
+                        } else {
+                            Button {
+                                Task { await model.invite(user) }
+                            } label: {
+                                Image(systemName: "plus").font(.system(size: 20, weight: .bold))
+                                    .foregroundStyle(.black).frame(width: 40, height: 40)
+                                    .background(Theme.accent, in: Circle())
+                            }
+                            .accessibilityLabel("Добавить в друзья")
+                            .accessibilityIdentifier("invite-" + user.username)
+                            .disabled(model.busy || model.loading)
                         }
-                        .labelStyle(.iconOnly)
-                        .font(.title)
-                        .tint(.orange)
-                        .accessibilityIdentifier("invite-" + user.username)
-                        .disabled(model.busy || model.loading)
                     }
                 }
             }
             if model.users.isEmpty && !model.searching && model.searchError == nil && model.error == nil {
                 if model.hasQuery {
-                    Text("Никого не найдено")
+                    Text("Никого не найдено").foregroundStyle(Theme.muted).padding(.vertical, 48)
                 } else if model.loaded {
-                    ContentUnavailableView("Пока нет друзей", systemImage: "person.2",
-                                           description: Text("Найдите друзей по имени или username."))
+                    VStack(spacing: 12) {
+                        Image(systemName: "person.2").font(.system(size: 32)).foregroundStyle(Theme.accent)
+                            .frame(width: 72, height: 72)
+                            .background(Theme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 27))
+                        Text("Пока нет друзей").font(Theme.section)
+                        Text("Найдите друзей по имени или username.").foregroundStyle(Theme.muted)
+                    }.multilineTextAlignment(.center).padding(.vertical, 48)
                 }
             }
         }
@@ -153,36 +167,20 @@ struct FriendsView: View {
         Task { await model.answer(item, action: action, reader: reader, main: main, library: library) }
     }
 
-    private func progress(_ book: FriendProfile.Reading?) -> some View {
-        ZStack {
-            Circle().stroke(.secondary.opacity(0.3), lineWidth: 3)
-            if let book {
-                Circle().trim(from: 0, to: book.progress).stroke(.orange, lineWidth: 3)
-                    .rotationEffect(.degrees(-90))
-                Text("\(book.percent)%").font(.caption)
-            } else {
-                Text("—")
-            }
-        }
-        .frame(width: 48, height: 48)
-    }
-
     private func identity(
         _ user: PublicUser, reading: FriendProfile.Reading? = nil, friend: Bool = false
     ) -> some View {
-        HStack {
-            AvatarView(url: user.avatarUrl, initials: user.initials)
-                .scaleEffect(0.57)
-                .frame(width: 48, height: 48)
-            VStack(alignment: .leading) {
-                Text(user.name)
+        HStack(spacing: 13) {
+            AvatarView(url: user.avatarUrl, initials: user.initials, size: notifications ? 48 : 54)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(user.name).font(.system(size: 17, weight: .semibold))
                 if friend {
                     Text(reading?.caption ?? "Сейчас ничего не читает")
-                        .font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                        .font(.system(size: 14)).foregroundStyle(Theme.muted).lineLimit(2)
                 }
                 if notifications { Text("@"+user.username).foregroundStyle(.secondary) }
             }
-        }
+        }.multilineTextAlignment(.leading)
     }
 }
 
@@ -193,7 +191,18 @@ extension FriendsView {
     ) -> some View {
         let model = AppDependencies().makeFriendsViewModel()
         model.preview(loading: loading, empty: empty, error: error, query: query)
-        return VStack { FriendsView(notifications: notifications) }.environmentObject(model)
+        return NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    FriendsView(notifications: notifications)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(22)
+            }
+            .background(AccountBackground())
+            .navigationDestination(for: AccountRoute.self) { route in Text(route.title) }
+        }
+        .environmentObject(model).preferredColorScheme(.dark).tint(Theme.accent)
     }
 }
 

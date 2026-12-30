@@ -6,20 +6,19 @@ struct SharedBookMenuView: View {
     let perform: (LibraryBookStatus) -> Void
 
     var body: some View {
-        NavigationStack {
-            List {
-                Text(item.title).font(.title2.bold())
+        ScrollView {
+            VStack(spacing: 0) {
+                SheetHeader(title: item.title) { dismiss() }.padding(.bottom, 12)
                 Button("Читать", systemImage: "book") { perform(.reading) }
                 Button("Отложенное", systemImage: "bookmark") { perform(.postponed) }
                     .accessibilityIdentifier("postpone-shared")
             }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Закрыть", systemImage: "xmark") { dismiss() }
-                }
-            }
+            .labelStyle(BookActionStyle())
+            .buttonStyle(.plain)
+            .padding(22)
         }
-        .presentationDetents([.medium, .large])
+        .sheetSurface()
+        .presentationDetents([.height(235), .large])
     }
 }
 
