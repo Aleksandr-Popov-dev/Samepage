@@ -55,3 +55,7 @@ class ProgressUpdate(ApiModel):
     progress: float = Field(strict=True, ge=0, le=1)
     status: Literal["reading", "finished"]
     updated_at: UTCDateTime
+
+
+class StatusUpdate(ApiModel):
+    status: Literal["finished", "postponed"]

@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from uuid import UUID
 
 from app.domain.book_status import BookStatus
@@ -12,6 +13,7 @@ from app.schemas.library import (
     LibraryItem,
     LibraryUpload,
     ProgressUpdate,
+    StatusUpdate,
     UploadResult,
 )
 
@@ -121,4 +123,20 @@ class LibraryService:
             entry.status = body.status
             entry.progress = 1.0 if body.status == BookStatus.FINISHED else body.progress
             entry.updated_at = body.updated_at
+            return self._item(book, entry)
+
+    async def update_status(
+        self, user_id: UUID, book_id: UUID, body: StatusUpdate
+    ) -> LibraryItem:
+        async with self.repository.session.begin():
+            result = await self.repository.entry_for_update(user_id, book_id)
+            if result is None:
+                raise LibraryBookNotFound()
+            book, entry = result
+            if body.status == BookStatus.FINISHED:
+                entry.progress = 1.0
+            elif entry.status == BookStatus.FINISHED:
+                entry.progress = 0.0
+            entry.status = body.status
+            entry.updated_at = datetime.now(UTC)
             return self._item(book, entry)

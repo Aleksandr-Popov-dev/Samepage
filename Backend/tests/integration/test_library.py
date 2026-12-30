@@ -517,3 +517,30 @@ async def test_list_by_status(
                     "status", "progress", "updated_at",
                 }
                 assert item["status"] == status
+
+
+async def test_status_endpoint(
+    app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient
+) -> None:
+    response = await client.post(URL, json=dict(payload(), progress=0.4))
+    path = f"{URL}/{response.json()['book_id']}"
+    for bad in [{}, {"status": "reading"}, {"status": "finished", "progress": 0}]:
+        assert (await client.patch(path, json=bad)).status_code == 422
+    other = await client.patch(
+        path, json={"status": "finished"}, headers=headers(app, users[1])
+    )
+    assert other.status_code == 404 and other.json()["error"]["code"] == "book_not_found"
+    previous = response.json()["updated_at"]
+    for status, progress in [
+        ("postponed", 0.4), ("postponed", 0.4), ("finished", 1),
+        ("finished", 1), ("postponed", 0),
+    ]:
+        result = (await client.patch(path, json={"status": status})).json()
+        assert result["status"] == status and result["progress"] == progress
+        assert datetime.fromisoformat(result["updated_at"]) > datetime.fromisoformat(previous)
+        previous = result["updated_at"]
+    reading = await client.put(
+        path + "/progress",
+        json={"status": "reading", "progress": 0, "updated_at": previous},
+    )
+    assert reading.json()["status"] == "reading" and reading.json()["progress"] == 0

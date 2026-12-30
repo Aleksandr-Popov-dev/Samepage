@@ -10,7 +10,7 @@ from app.api.dependencies.auth import CurrentUser
 from app.api.dependencies.library import Library
 from app.schemas.common import ErrorResponse, Page
 from app.schemas.library import (
-    LibraryItem, LibraryQuery, LibraryUpload, ProgressUpdate, UploadResult,
+    LibraryItem, LibraryQuery, LibraryUpload, ProgressUpdate, StatusUpdate, UploadResult,
 )
 
 
@@ -95,3 +95,13 @@ async def update_progress(
     book_id: UUID, body: ProgressUpdate, user: CurrentUser, service: Library
 ) -> LibraryItem:
     return await service.update_progress(user.id, book_id, body)
+
+
+@router.patch(
+    "/me/library/{book_id}",
+    responses={code: {"model": ErrorResponse} for code in (401, 404, 422)},
+)
+async def update_status(
+    book_id: UUID, body: StatusUpdate, user: CurrentUser, service: Library
+) -> LibraryItem:
+    return await service.update_status(user.id, book_id, body)

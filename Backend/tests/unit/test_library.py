@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.domain.errors import DomainError, ErrorCode
 from app.models import Book, UserBook
 from app.repositories.library import LibraryRepository
-from app.schemas.library import LibraryQuery, LibraryUpload, ProgressUpdate
+from app.schemas.library import LibraryQuery, LibraryUpload, ProgressUpdate, StatusUpdate
 from app.services.library import LibraryService
 
 
@@ -111,3 +111,17 @@ async def test_empty_library_page(repo: MagicMock) -> None:
     page = await LibraryService(repo).list_entries(user_id, query)
     repo.list_entries.assert_awaited_once_with(user_id, "reading", 50, 10)
     assert page.items == [] and page.total == 7 and page.offset == 10
+
+
+@pytest.mark.parametrize("old", ["reading", "finished", "postponed"])
+@pytest.mark.parametrize("new", ["finished", "postponed"])
+async def test_status_changes(repo: MagicMock, old: str, new: str) -> None:
+    book = Book(id=uuid4(), title="A", author="", language="ru")
+    entry = UserBook(status=old, progress=1 if old == "finished" else 0.3)
+    repo.entry_for_update.return_value = book, entry
+    before = datetime.now(UTC)
+    result = await LibraryService(repo).update_status(
+        uuid4(), book.id, StatusUpdate(status=new)
+    )
+    assert result.progress == (1 if new == "finished" else 0 if old == "finished" else 0.3)
+    assert result.status == new and before <= result.updated_at <= datetime.now(UTC)
