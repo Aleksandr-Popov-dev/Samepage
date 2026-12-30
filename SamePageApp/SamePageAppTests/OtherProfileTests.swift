@@ -188,7 +188,13 @@ extension OtherProfileTests {
         )
         let friends = FriendsViewModel(
             search: SearchUsersUseCase(repository: repo), load: LoadInvitationsUseCase(repository: repo),
-            send: SendInvitationUseCase(repository: repo), respond: RespondToInvitationUseCase(repository: repo)
+            send: SendInvitationUseCase(repository: repo), respond: RespondToInvitationUseCase(repository: repo),
+            recommendations: LoadRecommendationsUseCase(repository: RecommendationRepository(client: client)),
+            answer: RespondToRecommendationUseCase(repository: RecommendationRepository(client: client)),
+            open: OpenLibraryBookUseCase(
+                repository: LibraryRepository(client: client, sessions: sessions, storage: BookTestStorage.repository().storage),
+                paginate: PaginateBookUseCase(service: PaginationService())
+            )
         )
         friends.reset(owner: session.user.id)
         let peer = PublicUser(id: target, username: "peer", fullName: "", avatarUrl: nil)

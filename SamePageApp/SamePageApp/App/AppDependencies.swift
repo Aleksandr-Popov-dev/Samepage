@@ -62,7 +62,13 @@ struct AppDependencies {
             search: SearchUsersUseCase(repository: repository),
             load: LoadInvitationsUseCase(repository: repository),
             send: SendInvitationUseCase(repository: repository),
-            respond: RespondToInvitationUseCase(repository: repository)
+            respond: RespondToInvitationUseCase(repository: repository),
+            recommendations: LoadRecommendationsUseCase(repository: RecommendationRepository(client: client)),
+            answer: RespondToRecommendationUseCase(repository: RecommendationRepository(client: client)),
+            open: OpenLibraryBookUseCase(
+                repository: LibraryRepository(client: client, sessions: sessions, storage: currentBook.storage),
+                paginate: PaginateBookUseCase(service: PaginationService())
+            )
         )
     }
 

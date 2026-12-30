@@ -20,10 +20,15 @@ final class FriendsViewModel: ObservableObject {
     var hasQuery: Bool { SearchUsersUseCase.hasQuery(query) }
     var users: [FriendProfile] { hasQuery ? matches : accepted }
 
-    var hasNotifications: Bool { incoming.isEmpty == false }
+    @Published private(set) var recommendations: [IncomingRecommendation] = []
+    @Published private(set) var recommendationError: String?
+    var hasNotifications: Bool { !incoming.isEmpty || !recommendations.isEmpty }
 
     // MARK: - Dependencies
 
+    private let loadRecommendations: LoadRecommendationsUseCase
+    private let respondToRecommendation: RespondToRecommendationUseCase
+    private let open: OpenLibraryBookUseCase
     private let load: LoadInvitationsUseCase
     private let send: SendInvitationUseCase
     private let respond: RespondToInvitationUseCase
@@ -36,8 +41,13 @@ final class FriendsViewModel: ObservableObject {
 
     init(
         search: SearchUsersUseCase, load: LoadInvitationsUseCase,
-        send: SendInvitationUseCase, respond: RespondToInvitationUseCase
+        send: SendInvitationUseCase, respond: RespondToInvitationUseCase,
+        recommendations: LoadRecommendationsUseCase, answer: RespondToRecommendationUseCase,
+        open: OpenLibraryBookUseCase
     ) {
+        self.loadRecommendations = recommendations
+        self.respondToRecommendation = answer
+        self.open = open
         self.search = search
         self.load = load
         self.send = send
@@ -50,6 +60,8 @@ final class FriendsViewModel: ObservableObject {
         self.owner = owner
         generation = UUID()
         setQuery("")
+        recommendations = []
+        recommendationError = nil
         accepted = []
         incoming = []
         outgoing = []
@@ -85,7 +97,10 @@ final class FriendsViewModel: ObservableObject {
         guard let owner, busy == false, Task.isCancelled == false else { return }
         let current = UUID()
         generation = current
-        if !silently { loading = true }
+        if !silently {
+            loading = true
+            recommendationError = nil
+        }
         defer { if current == generation { loading = false } }
         do {
             let result = try await load.execute(owner: owner)
@@ -105,6 +120,58 @@ final class FriendsViewModel: ObservableObject {
         } catch {
             guard current == generation, Task.isCancelled == false else { return }
             self.error = message(error)
+        }
+        guard current == generation, !Task.isCancelled else { return }
+        do {
+            let items = try await loadRecommendations.execute(owner: owner)
+            guard current == generation, !Task.isCancelled else { return }
+            recommendations = items
+        } catch {
+            guard current == generation, !Task.isCancelled else { return }
+            self.error = message(error)
+        }
+    }
+
+    func answer(
+        _ recommendation: IncomingRecommendation, action: RecommendationAction,
+        reader: BookViewModel, main: MainViewModel, library: LibraryViewModel
+    ) async {
+        guard let owner, !busy, !loading,
+              recommendations.contains(where: { $0.id == recommendation.id }) else { return }
+        generation = UUID()
+        let current = generation
+        busy = true
+        recommendationError = nil
+        defer { if generation == current { busy = false } }
+        if action == .start { await reader.prepareLibraryAction() }
+        guard current == generation else { return }
+        do {
+            let item = try await respondToRecommendation.execute(owner: owner, id: recommendation.id, action: action)
+            guard current == generation else { return }
+            recommendations.removeAll { $0.id == recommendation.id }
+            guard let item else { return }
+            library.invalidate()
+            guard action == .start else { return }
+            do {
+                guard let style = reader.readingStyle else { throw APIError.unavailable }
+                let result = try await open.execute(item, style: style, local: reader.book, layout: reader.pagination)
+                guard current == generation else { return }
+                if let result { reader.displayLibraryBook(result.book, layout: result.layout) }
+                else { reader.showReader() }
+                main.select(.book)
+            } catch {
+                if current == generation && !(error is CancellationError) {
+                    recommendationError = "Не удалось загрузить книгу с сервера"
+                }
+            }
+        } catch APIError.server(409, "recommendation_already_handled", _) {
+            guard current == generation else { return }
+            recommendations.removeAll { $0.id == recommendation.id }
+            busy = false
+            library.invalidate()
+            await refresh()
+        } catch {
+            if current == generation { recommendationError = message(error) }
         }
     }
 
@@ -208,6 +275,9 @@ final class FriendsViewModel: ObservableObject {
                 FriendProfile(user: b, relationship: .outgoing, currentBook: nil)
             ]
         }
+        recommendations = [IncomingRecommendation(
+            id: UUID(), sender: b, book: .init(title: "Война и мир", author: "Лев Толстой")
+        )]
         incoming = [FriendInvitation(id: UUID(), sender: a, receiver: me, status: .pending)]
         outgoing = [FriendInvitation(id: UUID(), sender: me, receiver: b, status: .pending)]
     }

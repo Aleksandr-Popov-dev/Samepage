@@ -2,6 +2,9 @@ import SwiftUI
 
 struct FriendsView: View {
     @EnvironmentObject private var model: FriendsViewModel
+    @EnvironmentObject private var reader: BookViewModel
+    @EnvironmentObject private var main: MainViewModel
+    @EnvironmentObject private var library: LibraryViewModel
     let notifications: Bool
 
     var body: some View {
@@ -14,6 +17,13 @@ struct FriendsView: View {
             Button("Повторить") { Task { await model.refresh() } }
         }
         if notifications {
+            if let error = model.recommendationError { Text(error) }
+            if !model.recommendations.isEmpty {
+                Text("Рекомендации").font(.headline)
+                ForEach(model.recommendations) { item in
+                    card(item).disabled(model.busy || model.loading)
+                }
+            }
             invitations
         } else {
             directory
@@ -76,7 +86,7 @@ struct FriendsView: View {
     }
 
     @ViewBuilder private var invitations: some View {
-        if model.hasNotifications || model.outgoing.isEmpty == false {
+        if !model.incoming.isEmpty || model.outgoing.isEmpty == false {
             Text("Приглашения в друзья").font(.headline)
             ForEach(model.incoming) { item in
                 HStack {
@@ -103,9 +113,44 @@ struct FriendsView: View {
                     Text("Ждёт ответа").foregroundStyle(.secondary)
                 }
             }
-        } else if model.loaded && model.error == nil {
+        } else if model.recommendations.isEmpty && model.loaded && !model.loading && model.error == nil {
             Text("Нет уведомлений")
         }
+    }
+
+    private func card(_ item: IncomingRecommendation) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                AvatarView(url: item.sender.avatarUrl, initials: item.sender.initials)
+                    .scaleEffect(0.42).frame(width: 36, height: 36)
+                Text(item.sender.name + " советует")
+                Spacer()
+                Button("Отклонить", systemImage: "xmark") { answer(item, .reject) }
+                    .labelStyle(.iconOnly)
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            Text(item.book.title).font(.title2.bold())
+            Text(item.book.author).foregroundStyle(.secondary)
+            ViewThatFits(in: .horizontal) {
+                HStack { actions(item) }.fixedSize()
+                VStack { actions(item) }
+            }
+            .font(.subheadline)
+        }
+        .padding()
+        .foregroundStyle(.white)
+        .background(Color(red: 0.19, green: 0.15, blue: 0.13), in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    @ViewBuilder private func actions(_ item: IncomingRecommendation) -> some View {
+        Button("Начать читать", systemImage: "book") { answer(item, .start) }
+            .buttonStyle(.borderedProminent).tint(.orange)
+        Button("Отложить", systemImage: "clock") { answer(item, .postpone) }
+            .buttonStyle(.borderedProminent).tint(.black.opacity(0.45))
+    }
+
+    private func answer(_ item: IncomingRecommendation, _ action: RecommendationAction) {
+        Task { await model.answer(item, action: action, reader: reader, main: main, library: library) }
     }
 
     private func progress(_ book: FriendProfile.Reading?) -> some View {

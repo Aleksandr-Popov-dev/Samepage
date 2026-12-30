@@ -15,4 +15,39 @@ struct RecommendationRepository: RecommendationRepositoryProtocol {
             method: .post, path: "recommendations", body: body, expectedStatuses: [201], userID: owner
         ))
     }
+
+    func incoming(owner: UUID) async throws -> [IncomingRecommendation] {
+        var result: [IncomingRecommendation] = []
+        var seen = Set<UUID>()
+        var offset = 0
+        while true {
+            let request = APIRequest(
+                method: .get, path: "recommendations/incoming",
+                query: [URLQueryItem(name: "limit", value: "100"),
+                        URLQueryItem(name: "offset", value: String(offset))],
+                userID: owner
+            )
+            let page = try await client.send(request, as: RecommendationPageDTO.self)
+            result += page.items.filter { seen.insert($0.id).inserted }
+            offset += page.items.count
+            if page.items.isEmpty || offset >= page.total { return result }
+        }
+    }
+
+    func answer(owner: UUID, id: UUID, action: RecommendationAction) async throws -> LibraryItem? {
+        let request = APIRequest(method: .post, path: "recommendations/\(id)/\(action.rawValue)", userID: owner)
+        if action == .reject {
+            try await client.send(request)
+            return nil
+        }
+        let dto = try await client.send(request, as: RecommendationResultDTO.self).libraryItem
+        guard let status = LibraryBookStatus(rawValue: dto.status), action != .start || status == .reading,
+              (0...1).contains(dto.progress), let date = try? Date(dto.updatedAt, strategy: .iso8601) else {
+            throw APIError.invalidResponse
+        }
+        return LibraryItem(
+            id: dto.bookId, title: dto.title, author: dto.author, language: dto.language,
+            status: status, progress: dto.progress, updatedAt: date
+        )
+    }
 }

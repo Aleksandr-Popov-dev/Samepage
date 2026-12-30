@@ -97,3 +97,102 @@ struct RecommendationTests {
         }
     }
 }
+
+extension RecommendationTests {
+    @Test(arguments: ["start", "downloadError", "conflict", "postpone", "reject"])
+    func incoming(_ scenario: String) async throws {
+        let local = BookTestStorage.repository()
+        let sessions = SessionService(storage: SessionStorageStub(session), refresh: AuthRepository.refresh)
+        let personal = UUID(), id = UUID()
+        var downloads = 0
+        var reads = 0
+        let action = RecommendationAction(rawValue: scenario) ?? .start
+        let client = APIClient(baseURL: "https://example.com", sessions: sessions) { request in
+            let url = try #require(request.url)
+            var status = 200
+            var json = #"{"items":[],"total":0}"#
+            if url.path == "/recommendations/incoming" {
+                reads += 1
+                if reads == 1 || scenario == "start" {
+                    json = """
+                    {"items":[{"id":"\(id)","sender":{"id":"\(friend.id)","username":"friend","full_name":""},
+                    "book":{"book_id":"\(UUID())","title":"Роман","author":"Автор"}}],"total":1}
+                    """
+                }
+            } else if request.httpMethod == "POST" {
+                #expect(url.path == "/recommendations/\(id)/\(action.rawValue)")
+                #expect(request.httpBody == nil)
+                if scenario == "conflict" {
+                    status = 409
+                    json = #"{"error":{"code":"recommendation_already_handled","message":"Обработано"}}"#
+                } else {
+                    json = """
+                    {"library_item":{"book_id":"\(personal)","title":"Роман","author":"Автор","language":"ru",
+                    "status":"reading","progress":0.5,"updated_at":"2026-01-01T10:00:00Z"}}
+                    """
+                }
+            } else if url.path.hasSuffix("/content") {
+                downloads += 1
+                #expect(url.path == "/books/\(personal)/content")
+                if scenario == "downloadError" { throw URLError(.notConnectedToInternet) }
+                json = """
+                {"book_id":"\(personal)","format_version":1,"chapters":[{"id":1,"title":"","text":"Текст"}]}
+                """
+            }
+            let response = try #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil))
+            return (Data(json.utf8), response)
+        }
+        let repo = LibraryRepository(client: client, sessions: sessions, storage: local.storage)
+        let paginate = PaginateBookUseCase(service: PaginationServiceStub())
+        let reader = BookViewModel(
+            importBook: ImportBookUseCase(repository: BookRepository(parser: EpubParserService())),
+            paginateBook: paginate, restoreBook: RestoreCurrentBookUseCase(repository: local),
+            saveBook: SaveCurrentBookUseCase(repository: local),
+            savePosition: SaveReadingPositionUseCase(repository: local),
+            uploadBook: UploadCurrentBookUseCase(repository: repo)
+        )
+        let previous = Book(id: UUID(), title: "A", author: "", language: "ru", formatVersion: 1,
+                            chapters: [Chapter(id: 1, title: "", text: "B")])
+        let size = CGSize(width: 375, height: 720)
+        await reader.paginate(for: size)
+        let pages = try await PaginationServiceStub().paginate(previous, style: PageStyle(size: size))
+        let layout = try #require(BookPagination(bookID: previous.id, pages: pages, progress: 0.1))
+        _ = try await local.replace(previous, position: layout.position, status: .reading)
+        reader.displayLibraryBook(previous, layout: layout)
+        let main = MainViewModel()
+        main.select(.friends)
+        let library = AppDependencies().makeLibraryViewModel()
+        let friends = FriendsRepository(client: client)
+        let incoming = RecommendationRepository(client: client)
+        let model = FriendsViewModel(
+            search: SearchUsersUseCase(repository: friends), load: LoadInvitationsUseCase(repository: friends),
+            send: SendInvitationUseCase(repository: friends), respond: RespondToInvitationUseCase(repository: friends),
+            recommendations: LoadRecommendationsUseCase(repository: incoming),
+            answer: RespondToRecommendationUseCase(repository: incoming),
+            open: OpenLibraryBookUseCase(repository: repo, paginate: paginate)
+        )
+        model.reset(owner: session.user.id)
+        await model.refresh()
+        #expect(model.hasNotifications && model.incoming.isEmpty)
+        let row = try #require(model.recommendations.first)
+        await model.answer(row, action: action, reader: reader, main: main, library: library)
+        #expect(!model.hasNotifications && model.error == nil)
+        if scenario == "start" {
+            #expect(main.selected == .book && reader.book?.id == personal)
+            main.select(.friends)
+            await model.refresh()
+            await model.answer(row, action: action, reader: reader, main: main, library: library)
+            #expect(main.selected == .book && downloads == 1)
+        } else {
+            #expect(reader.book?.id == previous.id && main.selected == .friends)
+            #expect(reader.pagination?.position.currentPage == layout.position.currentPage)
+            #expect(try await local.load()?.book.id == previous.id)
+            if scenario == "conflict" { #expect(reads == 2) }
+            if scenario == "downloadError" {
+                #expect(model.recommendationError == "Не удалось загрузить книгу с сервера")
+            } else {
+                #expect(downloads == 0 && model.recommendationError == nil)
+            }
+        }
+    }
+}

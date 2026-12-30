@@ -55,7 +55,13 @@ struct FriendsTests {
             search: SearchUsersUseCase(repository: repo),
             load: LoadInvitationsUseCase(repository: repo),
             send: SendInvitationUseCase(repository: repo),
-            respond: RespondToInvitationUseCase(repository: repo)
+            respond: RespondToInvitationUseCase(repository: repo),
+            recommendations: LoadRecommendationsUseCase(repository: RecommendationRepository(client: client)),
+            answer: RespondToRecommendationUseCase(repository: RecommendationRepository(client: client)),
+            open: OpenLibraryBookUseCase(
+                repository: LibraryRepository(client: client, sessions: sessions, storage: BookTestStorage.repository().storage),
+                paginate: PaginateBookUseCase(service: PaginationService())
+            )
         )
         model.reset(owner: owner)
         await model.refresh()
@@ -158,7 +164,13 @@ extension FriendsTests {
         let repo = FriendsRepository(client: client)
         let model = FriendsViewModel(
             search: SearchUsersUseCase(repository: repo), load: LoadInvitationsUseCase(repository: repo),
-            send: SendInvitationUseCase(repository: repo), respond: RespondToInvitationUseCase(repository: repo)
+            send: SendInvitationUseCase(repository: repo), respond: RespondToInvitationUseCase(repository: repo),
+            recommendations: LoadRecommendationsUseCase(repository: RecommendationRepository(client: client)),
+            answer: RespondToRecommendationUseCase(repository: RecommendationRepository(client: client)),
+            open: OpenLibraryBookUseCase(
+                repository: LibraryRepository(client: client, sessions: sessions, storage: BookTestStorage.repository().storage),
+                paginate: PaginateBookUseCase(service: PaginationService())
+            )
         )
         model.reset(owner: session.user.id)
         model.setQuery(" @ ")
