@@ -4,5 +4,7 @@ struct FriendPageDTO: Decodable {
 
     struct Item: Decodable {
         let user: PublicUser
+        let relationship: FriendProfile.Relationship?
+        let currentBook: FriendProfile.Reading?
     }
 }

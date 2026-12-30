@@ -38,6 +38,7 @@ struct AppDependencies {
     func makeFriendsViewModel() -> FriendsViewModel {
         let repository = FriendsRepository(client: client)
         return FriendsViewModel(
+            search: SearchUsersUseCase(repository: repository),
             load: LoadInvitationsUseCase(repository: repository),
             send: SendInvitationUseCase(repository: repository),
             respond: RespondToInvitationUseCase(repository: repository)

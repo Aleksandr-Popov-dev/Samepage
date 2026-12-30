@@ -26,9 +26,7 @@ struct FriendsTests {
             let url = try #require(request.url)
             var status = 200
             let json: String
-            if url.path == "/local/users" {
-                json = "[\(me),\(peer)]"
-            } else if url.path == "/api/v1/friends" {
+            if url.path == "/api/v1/friends" {
                 json = accepted ? #"{"items":[{"user":\#(peer)}],"total":1}"# : #"{"items":[],"total":0}"#
             } else if url.path.hasSuffix("/reject") {
                 waiting = false
@@ -54,20 +52,21 @@ struct FriendsTests {
         }
         let repo = FriendsRepository(client: client)
         let model = FriendsViewModel(
+            search: SearchUsersUseCase(repository: repo),
             load: LoadInvitationsUseCase(repository: repo),
             send: SendInvitationUseCase(repository: repo),
             respond: RespondToInvitationUseCase(repository: repo)
         )
         model.reset(owner: owner)
         await model.refresh()
-        #expect(model.users.map(\.id) == [first])
+        #expect(model.users.isEmpty)
         #expect(model.hasNotifications && model.incoming.count == 2 && pages == 2)
         let request = try #require(model.incoming.first)
         await model.answer(request, accept: false)
         #expect(model.incoming.isEmpty && model.error == nil)
         outgoing = true
         await model.refresh()
-        let user = try #require(model.users.first)
+        let user = request.sender
         #expect(model.sent(to: user) && model.hasNotifications == false)
         outgoing = false
         waiting = true
@@ -111,6 +110,10 @@ struct FriendsTests {
 
     @Test
     func previews() {
+        for empty in [true, false] {
+            let view = FriendsView.preview(false, empty: empty, query: "а")
+            #expect(ImageRenderer(content: view.frame(width: 350, height: 360)).cgImage != nil)
+        }
         for notifications in [true, false] {
             for view in [
                 FriendsView.preview(notifications), FriendsView.preview(notifications, loading: true),
@@ -120,5 +123,65 @@ struct FriendsTests {
                 #expect(ImageRenderer(content: view.frame(width: 350, height: 360)).cgImage != nil)
             }
         }
+    }
+}
+
+extension FriendsTests {
+    @Test
+    func searchAndRetry() async throws {
+        let session = SessionStorageStub.sample()
+        let sessions = SessionService(storage: SessionStorageStub(session), refresh: AuthRepository.refresh)
+        let id = UUID()
+        var terms: [String] = []
+        var delayed: CheckedContinuation<Void, Never>?
+        var offline = true
+        let client = APIClient(baseURL: "https://example.com", sessions: sessions) { request in
+            let url = try #require(request.url)
+            let parts = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
+            let response = try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+            let empty = Data(#"{"items":[],"total":0}"#.utf8)
+            guard url.path == "/users/search" else { return (empty, response) }
+            let term = try #require(parts.queryItems?.first(where: { $0.name == "q" })?.value)
+            terms.append(term)
+            if term == "ab" {
+                await withCheckedContinuation { delayed = $0 }
+                return (empty, response)
+            }
+            if term == "absent" { return (empty, response) }
+            if term == "retry" && offline { throw URLError(.notConnectedToInternet) }
+            let json = """
+            {"items":[{"user":{"id":"\(id)","username":"abc","full_name":"Иван","avatar_url":null},
+            "relationship":"friend","current_book":{"title":"Книга","author":"Автор","progress":0.426}}],"total":1}
+            """
+            return (Data(json.utf8), response)
+        }
+        let repo = FriendsRepository(client: client)
+        let model = FriendsViewModel(
+            search: SearchUsersUseCase(repository: repo), load: LoadInvitationsUseCase(repository: repo),
+            send: SendInvitationUseCase(repository: repo), respond: RespondToInvitationUseCase(repository: repo)
+        )
+        model.reset(owner: session.user.id)
+        model.setQuery(" @ ")
+        #expect(!model.hasQuery && terms.isEmpty)
+        model.setQuery("ab")
+        let old = model.searchTask
+        try await waitUntil { delayed != nil }
+        model.setQuery("a")
+        await model.searchTask?.value
+        delayed?.resume()
+        await old?.value
+        #expect(terms == ["ab", "a"])
+        #expect(model.users.first?.currentBook?.percent == 43)
+        model.setQuery("absent")
+        await model.searchTask?.value
+        #expect(model.users.isEmpty && model.searchError == nil)
+        model.setQuery("retry")
+        await model.searchTask?.value
+        #expect(model.searchError != nil)
+        offline = false
+        await model.refresh()
+        #expect(model.users.first?.id == id && model.searchError == nil)
+        model.setQuery("")
+        #expect(!model.hasQuery && model.users.isEmpty && model.matches.isEmpty)
     }
 }

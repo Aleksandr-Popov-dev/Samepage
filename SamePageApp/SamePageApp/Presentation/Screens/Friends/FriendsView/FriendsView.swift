@@ -5,10 +5,11 @@ struct FriendsView: View {
     let notifications: Bool
 
     var body: some View {
-        if model.loading {
+        if !notifications { searchField }
+        if model.loading || (!notifications && model.searching) {
             ProgressView(model.loaded ? "Обновление…" : "Загрузка…")
         }
-        if let message = model.error ?? (notifications ? nil : model.directoryError) {
+        if let message = model.error ?? (notifications ? nil : model.searchError) {
             Text(message)
             Button("Повторить") { Task { await model.refresh() } }
         }
@@ -19,18 +20,39 @@ struct FriendsView: View {
         }
     }
 
+    private var searchField: some View {
+        HStack {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Поиск по имени или username", text: Binding(
+                get: { model.query }, set: model.setQuery
+            ))
+            .keyboardType(.asciiCapable)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            if !model.query.isEmpty {
+                Button("Очистить", systemImage: "xmark.circle.fill") { model.setQuery("") }
+                    .labelStyle(.iconOnly)
+            }
+        }
+        .padding(12)
+        .background(.thinMaterial, in: Capsule())
+    }
+
     private var directory: some View {
         LazyVStack(spacing: 16) {
-            ForEach(model.users) { user in
+            ForEach(model.users) { profile in
+                let user = profile.user
                 HStack {
-                    NavigationLink(value: model.friends.contains(user.id) ? AccountRoute.friendProfile : .otherProfile) {
-                        identity(user)
+                    NavigationLink(value: profile.relationship == .friend ? AccountRoute.friendProfile : .otherProfile) {
+                        identity(user, reading: profile.currentBook, friend: profile.relationship == .friend)
                     }
                     .buttonStyle(.plain)
                     Spacer()
-                    if model.sent(to: user) {
+                    if profile.relationship == .friend {
+                        progress(profile.currentBook)
+                    } else if profile.relationship == .outgoing || model.sent(to: user) {
                         Text("Запрос отправлен").foregroundStyle(.secondary)
-                    } else if model.friends.contains(user.id) == false {
+                    } else {
                         Button("Добавить в друзья", systemImage: "plus.circle.fill") {
                             Task { await model.invite(user) }
                         }
@@ -42,9 +64,13 @@ struct FriendsView: View {
                     }
                 }
             }
-            if model.loaded && model.users.isEmpty && model.directoryError == nil {
-                ContentUnavailableView("Пока нет друзей", systemImage: "person.2",
-                                       description: Text("Найдите друзей по имени или username."))
+            if model.users.isEmpty && !model.searching && model.searchError == nil && model.error == nil {
+                if model.hasQuery {
+                    Text("Никого не найдено")
+                } else if model.loaded {
+                    ContentUnavailableView("Пока нет друзей", systemImage: "person.2",
+                                           description: Text("Найдите друзей по имени или username."))
+                }
             }
         }
     }
@@ -82,13 +108,33 @@ struct FriendsView: View {
         }
     }
 
-    private func identity(_ user: PublicUser) -> some View {
+    private func progress(_ book: FriendProfile.Reading?) -> some View {
+        ZStack {
+            Circle().stroke(.secondary.opacity(0.3), lineWidth: 3)
+            if let book {
+                Circle().trim(from: 0, to: book.progress).stroke(.orange, lineWidth: 3)
+                    .rotationEffect(.degrees(-90))
+                Text("\(book.percent)%").font(.caption)
+            } else {
+                Text("—")
+            }
+        }
+        .frame(width: 48, height: 48)
+    }
+
+    private func identity(
+        _ user: PublicUser, reading: FriendProfile.Reading? = nil, friend: Bool = false
+    ) -> some View {
         HStack {
             AvatarView(url: user.avatarUrl, initials: user.initials)
                 .scaleEffect(0.57)
                 .frame(width: 48, height: 48)
             VStack(alignment: .leading) {
                 Text(user.name)
+                if friend {
+                    Text(reading?.caption ?? "Сейчас ничего не читает")
+                        .font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                }
                 if notifications { Text("@"+user.username).foregroundStyle(.secondary) }
             }
         }
@@ -98,15 +144,17 @@ struct FriendsView: View {
 #if DEBUG
 extension FriendsView {
     static func preview(
-        _ notifications: Bool, loading: Bool = false, empty: Bool = false, error: String? = nil
+        _ notifications: Bool, loading: Bool = false, empty: Bool = false, error: String? = nil, query: String = ""
     ) -> some View {
         let model = AppDependencies().makeFriendsViewModel()
-        model.preview(loading: loading, empty: empty, error: error)
+        model.preview(loading: loading, empty: empty, error: error, query: query)
         return VStack { FriendsView(notifications: notifications) }.environmentObject(model)
     }
 }
 
 #Preview("Друзья") { FriendsView.preview(false) }
+#Preview("Поиск") { FriendsView.preview(false, query: "а") }
+#Preview("Нет совпадений") { FriendsView.preview(false, empty: true, query: "xyz") }
 #Preview("Приглашения") { FriendsView.preview(true) }
 #Preview("Нет уведомлений") { FriendsView.preview(true, empty: true) }
 #Preview("Нет друзей") { FriendsView.preview(false, empty: true) }

@@ -9,7 +9,4 @@ struct APIRequest {
     var body: (any Encodable & Sendable)?
     var expectedStatuses: Set<Int> = [200]
     var userID: UUID?
-    #if DEBUG
-    var localDirectory = false
-    #endif
 }

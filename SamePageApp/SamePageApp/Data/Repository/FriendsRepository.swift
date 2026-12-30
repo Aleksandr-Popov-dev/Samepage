@@ -4,25 +4,44 @@ struct FriendsRepository: FriendsRepositoryProtocol {
     let client: APIClient
     private let path = "friends/requests"
 
-    func users(owner: UUID) async throws -> [PublicUser] {
-        #if DEBUG
-        let request = APIRequest(method: .get, path: "local/users", userID: owner, localDirectory: true)
-        return try await client.send(request, as: [PublicUser].self)
-        #else
-        return []
-        #endif
+    func search(owner: UUID, query: String) async throws -> [FriendProfile] {
+        try await profiles(owner: owner, query: query)
     }
 
-    func friends(owner: UUID) async throws -> [PublicUser] {
-        var users: [PublicUser] = []
+    func friends(owner: UUID) async throws -> [FriendProfile] {
+        try await profiles(owner: owner, query: nil)
+    }
+
+    private func profiles(owner: UUID, query: String?) async throws -> [FriendProfile] {
+        var users: [FriendProfile] = []
+        var seen = Set<UUID>()
+        var offset = 0
         while true {
-            let request = APIRequest(method: .get, path: "friends", query: [
+            var parameters = [
                 URLQueryItem(name: "limit", value: "100"),
-                URLQueryItem(name: "offset", value: String(users.count))
-            ], userID: owner)
+                URLQueryItem(name: "offset", value: String(offset))
+            ]
+            if let query { parameters.append(URLQueryItem(name: "q", value: query)) }
+            let request = APIRequest(
+                method: .get, path: query == nil ? "friends" : "users/search",
+                query: parameters, userID: owner
+            )
             let page = try await client.send(request, as: FriendPageDTO.self)
-            users += page.items.map(\.user)
-            if page.items.isEmpty || users.count >= page.total { return users }
+            for item in page.items where item.user.id != owner && seen.insert(item.user.id).inserted {
+                let relation: FriendProfile.Relationship
+                if query == nil { relation = .friend }
+                else if let value = item.relationship { relation = value }
+                else { throw APIError.invalidResponse }
+                if let book = item.currentBook, (0...1).contains(book.progress) == false {
+                    throw APIError.invalidResponse
+                }
+                users.append(FriendProfile(
+                    user: item.user, relationship: relation,
+                    currentBook: relation == .friend ? item.currentBook : nil
+                ))
+            }
+            offset += page.items.count
+            if page.items.isEmpty || offset >= page.total { return users }
         }
     }
 
