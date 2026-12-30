@@ -11,6 +11,7 @@ from app.schemas.common import ErrorDetail, ErrorResponse
 logger = logging.getLogger(__name__)
 
 DOMAIN_ERRORS = {
+    ErrorCode.NOT_FRIENDS: (404, "Пользователь не в друзьях"),
     ErrorCode.SELF_FRIEND_REQUEST: (400, "Нельзя отправить запрос самому себе"),
     ErrorCode.USER_NOT_FOUND: (404, "Пользователь не найден"),
     ErrorCode.REQUEST_ALREADY_SENT: (409, "Запрос уже отправлен"),

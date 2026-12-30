@@ -1,9 +1,9 @@
 from uuid import UUID
 
-from sqlalchemy import and_, case, func, or_, select, true
+from sqlalchemy import and_, case, delete, func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Book, FriendRequest, User, UserBook
+from app.models import Book, FriendRequest, Recommendation, User, UserBook
 from app.repositories.pagination import page_query
 
 
@@ -106,3 +106,18 @@ class FriendsRepository:
         return rows[0][0], [
             (u, relation, e, b) for _, u, relation, e, b in rows if u is not None
         ]
+
+    async def remove(self, row: FriendRequest) -> set[UUID]:
+        ids = (row.sender_id, row.receiver_id)
+        deleted = await self.session.scalars(
+            delete(Recommendation)
+            .where(
+                Recommendation.sender_id.in_(ids),
+                Recommendation.receiver_id.in_(ids),
+                Recommendation.status == "pending",
+            )
+            .returning(Recommendation.book_id)
+        )
+        await self.session.delete(row)
+        await self.session.flush()
+        return set(deleted)

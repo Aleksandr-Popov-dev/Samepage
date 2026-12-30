@@ -46,3 +46,12 @@ async def friends_list(
     user: CurrentUser, friends: Friends, query: Annotated[Pagination, Query()]
 ) -> Page[FriendInfo]:
     return await friends.friends(user, query.limit, query.offset)
+
+
+@router.delete(
+    "/{user_id}", status_code=204,
+    responses={code: errors[code] for code in (401, 404, 422)},
+)
+async def remove(user_id: UUID, user: CurrentUser, friends: Friends) -> Response:
+    await friends.remove(user, user_id)
+    return Response(status_code=204)

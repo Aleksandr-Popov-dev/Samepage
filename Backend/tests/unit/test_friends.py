@@ -44,3 +44,13 @@ async def test_search_hides_private_reading() -> None:
     ]))
     page = await FriendsService(repo, auth).profiles(User(id=uuid4()), 10, 0, "rea")
     assert page.items[0].current_book is None
+
+
+@pytest.mark.parametrize("status", ["pending", "rejected"])
+async def test_remove_keeps_non_friend_request(status: str) -> None:
+    repo = MagicMock()
+    repo.lock_pair = AsyncMock(return_value=FriendRequest(status=status))
+    with pytest.raises(DomainError) as error:
+        await FriendsService(repo, MagicMock()).remove(User(id=uuid4()), uuid4())
+    assert error.value.code == ErrorCode.NOT_FRIENDS
+    repo.remove.assert_not_called()

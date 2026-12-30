@@ -4,6 +4,7 @@ from uuid import UUID
 from app.domain.errors import DomainError, ErrorCode
 from app.models import FriendRequest, User
 from app.repositories.friends import FriendsRepository
+from app.repositories.library import LibraryRepository
 from app.schemas.common import Page
 from app.schemas.friends import FriendBook, FriendInfo, RequestInfo, RequestQuery, UserProfile
 from app.services.auth import AuthService
@@ -109,3 +110,13 @@ class FriendsService:
             return Page[UserProfile](
                 items=items, total=total, limit=limit, offset=offset
             )
+
+    async def remove(self, user: User, target: UUID) -> None:
+        async with self.repository.session.begin():
+            row = await self.repository.lock_pair(user.id, target)
+            if row is None or row.status != "accepted":
+                raise DomainError(ErrorCode.NOT_FRIENDS)
+            affected = await self.repository.remove(row)
+            library = LibraryRepository(self.repository.session)
+            for book_id in sorted(affected):
+                await library.delete_unreferenced(book_id)

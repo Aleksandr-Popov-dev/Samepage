@@ -8,12 +8,12 @@ from alembic import command
 from alembic.config import Config
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 
 from app.core.config import Settings
 from app.core.security import create_access_token
 from app.main import create_app
-from app.models import Book, User, UserBook
+from app.models import Book, Recommendation, User, UserBook
 
 URL = "/api/v1/friends/requests"
 
@@ -203,3 +203,56 @@ async def test_search(
         assert result.json()["items"][0]["relationship"] == expected
     page = await client.get(SEARCH, params={"q": body["username"], "offset": 1})
     assert page.json()["items"] == [] and page.json()["total"] == 1
+
+
+async def test_remove_friend(
+    app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient
+) -> None:
+    a, b = users
+    other = headers(app, b)
+    path = f"/api/v1/friends/{b}"
+    request = (await client.post(URL, json={"username": b.hex})).json()
+    assert (await client.delete(path)).status_code == 404
+    await client.post(f"{URL}/{request['id']}/accept", headers=other)
+    orphan, answered, shared = uuid4(), uuid4(), uuid4()
+    ids = [orphan, answered, shared]
+    async with app.state.session_factory.begin() as session:
+        for uid in ids:
+            session.add(Book(id=uid, title="Test", author="", language="ru", chapter_count=1))
+        await session.flush()
+        for uid in users:
+            session.add(UserBook(
+                user_id=uid, book_id=shared, status="reading", progress=0.5, dedup_key="test"
+            ))
+        for sender, receiver, book, status in [
+            (a, b, orphan, "pending"), (b, a, orphan, "pending"),
+            (b, a, shared, "pending"), (a, b, answered, "pending"),
+            (b, a, answered, "rejected"),
+        ]:
+            session.add(Recommendation(
+                sender_id=sender, receiver_id=receiver, book_id=book, status=status
+            ))
+    try:
+        result = await client.delete(path)
+        assert result.status_code == 204 and not result.content
+        repeat = await client.delete(path)
+        assert repeat.status_code == 404 and repeat.json()["error"]["code"] == "not_friends"
+        for user in users:
+            page = await client.get("/api/v1/friends", headers=headers(app, user))
+            assert page.json()["total"] == 0
+            current = await client.get("/api/v1/me/library/current", headers=headers(app, user))
+            assert current.json()["progress"] == 0.5
+        async with app.state.session_factory() as session:
+            assert await session.get(Book, orphan) is None
+            assert await session.get(Book, answered) is not None
+            statuses = await session.scalars(
+                select(Recommendation.status).where(Recommendation.book_id.in_(ids))
+            )
+            assert list(statuses) == ["rejected"]
+        new = await client.post(URL, headers=other, json={"username": a.hex})
+        assert new.status_code == 201 and new.json()["status"] == "pending"
+    finally:
+        async with app.state.session_factory.begin() as session:
+            await session.execute(delete(Recommendation).where(Recommendation.book_id.in_(ids)))
+            await session.execute(delete(UserBook).where(UserBook.book_id.in_(ids)))
+            await session.execute(delete(Book).where(Book.id.in_(ids)))

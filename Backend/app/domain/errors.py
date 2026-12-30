@@ -2,6 +2,7 @@ from enum import StrEnum
 
 
 class ErrorCode(StrEnum):
+    NOT_FRIENDS = "not_friends"
     SELF_FRIEND_REQUEST = "self_friend_request"
     USER_NOT_FOUND = "user_not_found"
     REQUEST_ALREADY_SENT = "request_already_sent"
