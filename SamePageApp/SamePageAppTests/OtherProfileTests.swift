@@ -35,6 +35,7 @@ struct OtherProfileTests {
         }
         let repo = LibraryRepository(client: client, sessions: sessions, storage: BookTestStorage.repository().storage)
         let model = OtherProfileViewModel(
+            remove: RemoveFriendUseCase(repository: FriendsRepository(client: client)),
             load: LoadOtherProfileUseCase(repository: FriendsRepository(client: client)),
             add: AddSharedBookUseCase(repository: repo),
             open: OpenLibraryBookUseCase(repository: repo, paginate: PaginateBookUseCase(service: PaginationServiceStub()))
@@ -120,6 +121,7 @@ extension OtherProfileTests {
         main.select(.friends)
         let library = AppDependencies().makeLibraryViewModel()
         let model = OtherProfileViewModel(
+            remove: RemoveFriendUseCase(repository: FriendsRepository(client: client)),
             load: LoadOtherProfileUseCase(repository: FriendsRepository(client: client)),
             add: AddSharedBookUseCase(repository: repo),
             open: OpenLibraryBookUseCase(repository: repo, paginate: paginate)
@@ -143,6 +145,63 @@ extension OtherProfileTests {
             await model.take(.postponed, reader: reader, main: main, library: library)
             #expect(model.feedback == "„Роман“ в разделе „Отложенное“")
             #expect(reader.book == nil && main.selected == .friends)
+        }
+    }
+}
+
+extension OtherProfileTests {
+    @Test(arguments: [204, 404, 500])
+    func removal(_ status: Int) async throws {
+        let session = SessionStorageStub.sample()
+        let sessions = SessionService(storage: SessionStorageStub(session), refresh: AuthRepository.refresh)
+        let target = UUID()
+        var deletes = 0
+        var notifications = 0
+        let client = APIClient(baseURL: "https://example.com", sessions: sessions) { request in
+            let url = try #require(request.url)
+            let json: String
+            var code = 200
+            if request.httpMethod == "DELETE" {
+                #expect(url.path == "/friends/\(target)")
+                deletes += 1
+                code = status
+                json = code == 404 ? #"{"error":{"code":"not_friends","message":"Пользователь не в друзьях"}}"# : ""
+            } else if url.path == "/users/\(target)" {
+                json = """
+                {"user":{"id":"\(target)","username":"peer","full_name":"","avatar_url":null},
+                 "relationship":"none","current_book":null}
+                """
+            } else {
+                if url.path == "/friends/requests" { notifications += 1 }
+                json = #"{"items":[],"total":0,"limit":100,"offset":0}"#
+            }
+            return (Data(json.utf8), try #require(HTTPURLResponse(
+                url: url, statusCode: code, httpVersion: nil, headerFields: nil
+            )))
+        }
+        let repo = FriendsRepository(client: client)
+        let library = LibraryRepository(client: client, sessions: sessions, storage: BookTestStorage.repository().storage)
+        let model = OtherProfileViewModel(
+            remove: RemoveFriendUseCase(repository: repo), load: LoadOtherProfileUseCase(repository: repo),
+            add: AddSharedBookUseCase(repository: library),
+            open: OpenLibraryBookUseCase(repository: library, paginate: PaginateBookUseCase(service: PaginationServiceStub()))
+        )
+        let friends = FriendsViewModel(
+            search: SearchUsersUseCase(repository: repo), load: LoadInvitationsUseCase(repository: repo),
+            send: SendInvitationUseCase(repository: repo), respond: RespondToInvitationUseCase(repository: repo)
+        )
+        friends.reset(owner: session.user.id)
+        let peer = PublicUser(id: target, username: "peer", fullName: "", avatarUrl: nil)
+        model.preview(FriendProfile(user: peer, relationship: .friend, currentBook: nil), error: nil)
+        await model.removeFriend(viewer: session.user.id, target: UUID(), friends: friends)
+        #expect(deletes == 0)
+        await model.removeFriend(viewer: session.user.id, target: target, friends: friends)
+        #expect(deletes == 1 && !model.loading)
+        if status == 500 {
+            #expect(model.profile?.relationship == .friend && model.error != nil)
+        } else {
+            #expect(model.profile?.relationship == FriendProfile.Relationship.none && model.error == nil)
+            #expect(notifications == 2 && friends.loaded && friends.accepted.isEmpty)
         }
     }
 }

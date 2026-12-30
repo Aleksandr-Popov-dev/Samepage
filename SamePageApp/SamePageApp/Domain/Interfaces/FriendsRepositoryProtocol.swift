@@ -1,6 +1,7 @@
 import Foundation
 
 protocol FriendsRepositoryProtocol {
+    func removeFriend(owner: UUID, target: UUID) async throws
     func profile(owner: UUID, target: UUID) async throws -> FriendProfile
     func shelf(
         owner: UUID, target: UUID, status: LibraryBookStatus, offset: Int

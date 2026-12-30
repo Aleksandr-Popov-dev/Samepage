@@ -17,6 +17,7 @@ final class OtherProfileViewModel: ObservableObject {
 
     // MARK: - Dependencies
 
+    private let remove: RemoveFriendUseCase
     private let open: OpenLibraryBookUseCase
     private let add: AddSharedBookUseCase
     private let load: LoadOtherProfileUseCase
@@ -24,7 +25,11 @@ final class OtherProfileViewModel: ObservableObject {
 
     // MARK: - Init
 
-    init(load: LoadOtherProfileUseCase, add: AddSharedBookUseCase, open: OpenLibraryBookUseCase) {
+    init(
+        remove: RemoveFriendUseCase, load: LoadOtherProfileUseCase,
+        add: AddSharedBookUseCase, open: OpenLibraryBookUseCase
+    ) {
+        self.remove = remove
         self.add = add
         self.open = open
         self.load = load
@@ -109,6 +114,30 @@ final class OtherProfileViewModel: ObservableObject {
         } catch {
             guard current == generation, !(error is CancellationError) else { return }
             actionError = switch error as? APIError {
+            case .offline: "Нет подключения к интернету."
+            case .server(_, _, let message): message
+            default: "Сервер недоступен, попробуйте позже."
+            }
+        }
+    }
+
+    func removeFriend(viewer: UUID, target: UUID, friends: FriendsViewModel) async {
+        guard let profile, profile.id == target, profile.relationship == .friend,
+              !loading, performing == nil else { return }
+        let current = generation
+        loading = true
+        error = nil
+        defer { if generation == current { loading = false } }
+        do {
+            try await remove.execute(viewer: viewer, target: target)
+            guard current == generation else { return }
+            self.profile = FriendProfile(user: profile.user, relationship: .none, currentBook: nil)
+            await friends.refresh()
+            guard current == generation else { return }
+            await refresh(viewer: viewer, target: target)
+        } catch {
+            guard current == generation, !(error is CancellationError) else { return }
+            self.error = switch error as? APIError {
             case .offline: "Нет подключения к интернету."
             case .server(_, _, let message): message
             default: "Сервер недоступен, попробуйте позже."

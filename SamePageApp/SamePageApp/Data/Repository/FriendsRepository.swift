@@ -4,6 +4,12 @@ struct FriendsRepository: FriendsRepositoryProtocol {
     let client: APIClient
     private let path = "friends/requests"
 
+    func removeFriend(owner: UUID, target: UUID) async throws {
+        try await client.send(APIRequest(
+            method: .delete, path: "friends/\(target)", expectedStatuses: [204], userID: owner
+        ))
+    }
+
     func profile(owner: UUID, target: UUID) async throws -> FriendProfile {
         let request = APIRequest(method: .get, path: "users/\(target)", userID: owner)
         let item = try await client.send(request, as: FriendPageDTO.Item.self)

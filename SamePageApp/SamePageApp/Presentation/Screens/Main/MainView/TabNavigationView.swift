@@ -28,6 +28,11 @@ struct TabNavigationView: View {
         .alert("Удалить из друзей?", isPresented: Binding(
             get: { viewModel.confirmsFriendRemoval }, set: viewModel.confirmFriendRemoval
         )) {
+            Button("Удалить", role: .destructive) {
+                guard case .person(let target) = viewModel.path.last,
+                      let viewer = auth.session?.user.id else { return }
+                Task { await other.removeFriend(viewer: viewer, target: target, friends: invitations) }
+            }
             Button("Отмена", role: .cancel) { viewModel.confirmFriendRemoval(false) }
         }
     }
@@ -104,6 +109,7 @@ struct TabNavigationView: View {
                         Button("Удалить из друзей", systemImage: "trash") {
                             viewModel.confirmFriendRemoval(true)
                         }
+                        .disabled(other.loading || other.performing != nil || invitations.busy)
                     }
                 case .notifications:
                     EmptyView()

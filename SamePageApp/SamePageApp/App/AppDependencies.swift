@@ -39,6 +39,7 @@ struct AppDependencies {
         let repository = FriendsRepository(client: client)
         let library = LibraryRepository(client: client, sessions: sessions, storage: currentBook.storage)
         return OtherProfileViewModel(
+            remove: RemoveFriendUseCase(repository: repository),
             load: LoadOtherProfileUseCase(repository: repository),
             add: AddSharedBookUseCase(repository: library),
             open: OpenLibraryBookUseCase(repository: library, paginate: PaginateBookUseCase(service: PaginationService()))
