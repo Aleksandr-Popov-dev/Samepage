@@ -16,15 +16,27 @@ struct LibraryShelfView: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            HStack {
+            HStack(spacing: 6) {
                 ForEach(LibrarySection.allCases, id: \.self) { section in
+                    let active = selected == section
+                    if section != LibrarySection.allCases.first { Spacer(minLength: 0) }
                     Button {
                         select(section)
                     } label: {
-                        Text("\(section.rawValue) \(sections[section.status]?.count ?? 0)")
-                            .font(.subheadline).lineLimit(1).minimumScaleFactor(0.7)
+                        HStack(spacing: 4) {
+                            Text(section.rawValue).font(.system(size: 13, weight: active ? .semibold : .medium))
+                                .tracking(-0.25).lineLimit(1).minimumScaleFactor(0.7)
+                            Text(String(sections[section.status]?.count ?? 0))
+                                .font(.system(size: 11)).monospacedDigit()
+                                .padding(.vertical, 2).padding(.horizontal, 5)
+                                .background((active ? Theme.accent : Color.white).opacity(0.1),
+                                            in: RoundedRectangle(cornerRadius: 6))
+                                .fixedSize()
+                        }
+                        .frame(minHeight: 36).contentShape(Rectangle())
+                        .foregroundStyle(active ? Theme.accent : Theme.muted)
                     }
-                    .tint(selected == section ? .orange : .secondary)
+                    .buttonStyle(.plain)
                     .accessibilityLabel(section.rawValue)
                     .accessibilityValue(String(sections[section.status]?.count ?? 0))
                     .accessibilityAddTraits(selected == section ? .isSelected : [])
@@ -34,27 +46,34 @@ struct LibraryShelfView: View {
                 ProgressView(hasLoaded ? "Обновление…" : "Загрузка библиотеки…")
             }
             if let error = error {
-                Text(error).foregroundStyle(.red)
-                Button("Повторить") { retry() }
+                StatusMessage(text: error)
+                Button("Повторить") { retry() }.buttonStyle(ActionButtonStyle(primary: false))
             }
-            if hasLoaded && items.isEmpty { Text("Пусто") }
-            if let error = actionError { Text(error).foregroundStyle(.red) }
+            if hasLoaded && items.isEmpty { Text("Пусто").foregroundStyle(Theme.muted).padding(.vertical, 32) }
+            if let error = actionError { StatusMessage(text: error) }
             LazyVStack(spacing: 12) {
                 ForEach(items) { item in
                     Button { present(item) } label: {
-                        HStack {
-                            Text("\(item.percent)%").monospacedDigit()
-                            VStack(alignment: .leading) {
-                                Text(item.title).bold()
-                                if item.author.isEmpty == false { Text(item.author).foregroundStyle(.secondary) }
+                        HStack(spacing: 15) {
+                            ReadingRing(progress: item.progress)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(item.title).font(.system(size: 17, weight: .semibold))
+                                if !item.author.isEmpty {
+                                    Text(item.author).font(.system(size: 14)).foregroundStyle(Theme.muted)
+                                }
+                                if performing == item.id {
+                                    HStack {
+                                        ProgressView().controlSize(.small)
+                                        Text("Выполняется…").font(.footnote)
+                                    }
+                                }
                             }
-                            Spacer()
-                            if performing == item.id {
-                                ProgressView("Выполняется…")
-                            }
+                            .multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
                         }
-                        .padding()
-                        .background(.secondary.opacity(0.12), in: Capsule())
+                        .padding(.vertical, 12).padding(.leading, 13).padding(.trailing, 21)
+                        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 37))
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .disabled(performing != nil || loading)

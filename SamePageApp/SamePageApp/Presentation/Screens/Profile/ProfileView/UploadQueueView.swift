@@ -12,7 +12,7 @@ struct UploadQueueView: View {
                 Text("Обработано \(summary.processed) из \(summary.found)")
                 ProgressView(value: Double(summary.processed), total: Double(max(summary.found, 1)))
             } else {
-                Text("Итог").font(.title2.bold())
+                Text("Итог").font(.headline)
                 LabeledContent("Найдено", value: String(summary.found))
                 LabeledContent("Добавлено", value: String(summary.added))
                 LabeledContent("Уже было", value: String(summary.duplicates))
@@ -22,13 +22,15 @@ struct UploadQueueView: View {
             ForEach(files.indices, id: \.self) { index in
                 if case .failed(let reason) = states[index] {
                     Text(files[index].lastPathComponent)
-                    Text("Ошибка — \(reason)").foregroundStyle(.red)
+                    Text("Ошибка — \(reason)").font(.footnote).foregroundStyle(Theme.error)
                 } else if running {
                     Text(files[index].lastPathComponent)
-                    status(states[index]).foregroundStyle(.secondary)
+                    status(states[index]).font(.footnote).foregroundStyle(Theme.muted)
                 }
             }
         }
+        .font(.subheadline).monospacedDigit()
+        .padding(16).background(Theme.panel, in: RoundedRectangle(cornerRadius: 21))
     }
 
     private func status(_ state: UploadFileState) -> Text {
@@ -36,8 +38,8 @@ struct UploadQueueView: View {
         case .waiting: Text("Ожидает")
         case .unpacking: Text("Распаковывается")
         case .uploading: Text("Отправляется")
-        case .added: Text("Добавлена")
-        case .duplicate: Text("Уже в библиотеке")
+        case .added: Text("Добавлена").foregroundColor(Theme.success)
+        case .duplicate: Text("Уже в библиотеке").foregroundColor(Theme.success)
         case .failed: Text("Ошибка")
         }
     }

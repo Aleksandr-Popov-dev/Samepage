@@ -8,32 +8,36 @@ struct LibraryMenuView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Text(item.title).font(.title2.bold())
-                Button("Читать", systemImage: "book") { perform(.status(.reading)) }
-                NavigationLink {
-                    RecommendationView(choice: .friendFor(item)) { dismiss() }
-                } label: {
-                    Label("Порекомендовать", systemImage: "paperplane")
+            ScrollView {
+                VStack(spacing: 0) {
+                    SheetHeader(title: item.title) { dismiss() }.padding(.bottom, 12)
+                    Button("Читать", systemImage: "book") { perform(.status(.reading)) }
+                    NavigationLink {
+                        RecommendationView(choice: .friendFor(item)) { dismiss() }
+                    } label: {
+                        Label("Порекомендовать", systemImage: "paperplane")
+                    }
+                    if item.status != .finished {
+                        Button("Прочитано", systemImage: "checkmark.circle") { perform(.status(.finished)) }
+                            .accessibilityIdentifier("mark-finished")
+                    }
+                    if item.status != .postponed {
+                        Button("Отложенное", systemImage: "bookmark") { perform(.status(.postponed)) }
+                            .accessibilityIdentifier("mark-postponed")
+                    }
+                    Button("Удалить", systemImage: "trash", role: .destructive) {
+                        confirmsRemoval = true
+                    }
+                    .labelStyle(BookActionStyle(destructive: true))
                 }
-                if item.status != .finished {
-                    Button("Прочитано", systemImage: "checkmark.circle") { perform(.status(.finished)) }
-                        .accessibilityIdentifier("mark-finished")
-                }
-                if item.status != .postponed {
-                    Button("Отложенное", systemImage: "bookmark") { perform(.status(.postponed)) }
-                        .accessibilityIdentifier("mark-postponed")
-                }
-                Button("Удалить", systemImage: "trash", role: .destructive) {
-                    confirmsRemoval = true
-                }
+                .labelStyle(BookActionStyle())
+                .buttonStyle(.plain)
+                .padding(22)
             }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Закрыть", systemImage: "xmark") { dismiss() }
-                }
-            }
+            .sheetSurface()
+            .toolbar(.hidden, for: .navigationBar)
         }
+        .presentationBackground(Theme.sheet)
         .alert("Удалить книгу из библиотеки?", isPresented: $confirmsRemoval) {
             Button("Отмена", role: .cancel) {}
             Button("Удалить", role: .destructive) { perform(.delete) }

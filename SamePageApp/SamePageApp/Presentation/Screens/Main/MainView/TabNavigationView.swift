@@ -150,9 +150,14 @@ struct TabNavigationView: View {
                 viewModel.present(.folder)
             }
             .labelStyle(.iconOnly)
-            .tint(Theme.accent)
+            .overlay {
+                Image(systemName: "arrow.up").font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(Theme.accent).offset(y: 2).allowsHitTesting(false).accessibilityHidden(true)
+            }
+            .foregroundStyle(Theme.accent).font(.system(size: 21, weight: .medium))
+            .frame(width: 44, height: 44)
         }
-        LibraryView()
+        LibraryView().padding(.top, -16)
         LibraryUploadView(showsResult: true)
     }
 }

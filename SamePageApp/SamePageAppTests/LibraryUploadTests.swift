@@ -46,9 +46,9 @@ struct LibraryUploadTests {
         await Task.yield()
         if model.busy { await model.select(.success(file)) }
         await first.value
-        #expect(model.message == "Добавлена")
+        #expect(model.message == "Добавлена" && model.succeeded)
         await model.select(.success(file))
-        #expect(model.message == "Уже в библиотеке" && model.addedCount == 1)
+        #expect(model.message == "Уже в библиотеке" && model.succeeded && model.addedCount == 1)
         #expect(ids.count == 3 && Set(ids).count == 3)
         #expect(try local.storage.localSource() == nil)
     }
@@ -59,9 +59,9 @@ struct LibraryUploadTests {
         defer { try? FileManager.default.removeItem(at: file) }
         let model = model { _ in throw URLError(.notConnectedToInternet) }
         await model.select(.success(file))
-        #expect(model.message == "Нет подключения к интернету.")
+        #expect(model.message == "Нет подключения к интернету." && !model.succeeded)
         await model.select(.failure(CocoaError(.userCancelled)))
-        #expect(model.message == "Нет подключения к интернету.")
+        #expect(model.message == "Нет подключения к интернету." && !model.succeeded)
         try Data().write(to: file)
         await model.select(.success(file))
         #expect(model.message == "Файл книги повреждён и не может быть распакован.")

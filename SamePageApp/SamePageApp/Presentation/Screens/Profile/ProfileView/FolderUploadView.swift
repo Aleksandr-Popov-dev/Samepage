@@ -7,43 +7,46 @@ struct FolderUploadView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 18) {
-                    if let folder = model.folder {
-                        Label(folder.location, systemImage: "folder").foregroundStyle(.secondary)
-                        Text(folder.url.lastPathComponent).font(.headline)
-                    }
-                    if model.running {
-                        Button("Отменить", role: .cancel) { model.cancel() }
-                    } else if model.busy {
-                        ProgressView("Загрузка…")
-                    } else {
-                        HStack {
-                            if model.folder != nil {
-                                Button("Выгрузить") { Task { await model.start() } }
-                                    .buttonStyle(.borderedProminent).tint(.orange).disabled(single.busy)
-                            }
-                            Button("Сменить папку") { model.choose(true) }.buttonStyle(.bordered)
+        ScrollView {
+            VStack(spacing: 18) {
+                SheetHeader(title: "Выгрузка из папки") { dismiss() }
+                if let folder = model.folder {
+                    HStack(spacing: 15) {
+                        Image(systemName: "folder").font(.system(size: 27)).foregroundStyle(Theme.accent)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(folder.location).font(.footnote).foregroundStyle(Theme.muted)
+                            Text(folder.url.lastPathComponent).font(.headline)
                         }
+                        Spacer()
                     }
-                    if let message = model.message { Text(message) }
-                    if let summary = model.summary {
-                        UploadQueueView(summary: summary, running: model.running, files: model.files, states: model.states)
-                    } else if model.running {
-                        ProgressView("Загрузка…")
+                    .padding(16).background(.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 18))
+                }
+                if model.running {
+                    Button("Отменить", role: .cancel) { model.cancel() }
+                        .buttonStyle(ActionButtonStyle(primary: false))
+                } else if model.busy {
+                    ProgressView("Загрузка…")
+                } else {
+                    HStack(spacing: 10) {
+                        if model.folder != nil {
+                            Button("Выгрузить") { Task { await model.start() } }
+                                .buttonStyle(ActionButtonStyle()).disabled(single.busy)
+                        }
+                        Button("Сменить папку") { model.choose(true) }
+                            .buttonStyle(ActionButtonStyle(primary: false))
                     }
                 }
-                .padding()
-            }
-            .navigationTitle("Выгрузка из папки")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Закрыть", systemImage: "xmark") { dismiss() }
+                if let message = model.message { Text(message).font(.subheadline).foregroundStyle(Theme.muted) }
+                if let summary = model.summary {
+                    UploadQueueView(summary: summary, running: model.running, files: model.files, states: model.states)
+                } else if model.running {
+                    ProgressView("Загрузка…")
                 }
             }
+            .padding(22)
         }
+        .sheetSurface()
+        .presentationDetents([.medium, .large])
         .fileImporter(
             isPresented: Binding(get: { model.choosing }, set: model.choose),
             allowedContentTypes: [.folder], allowsMultipleSelection: false

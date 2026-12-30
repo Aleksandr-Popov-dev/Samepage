@@ -7,6 +7,7 @@ final class LibraryUploadViewModel: ObservableObject {
 
     @Published private(set) var busy = false
     @Published private(set) var message: String?
+    @Published private(set) var succeeded = false
     @Published private(set) var addedCount = 0
 
     // MARK: - Dependencies
@@ -33,17 +34,22 @@ final class LibraryUploadViewModel: ObservableObject {
             let book = try await importer.execute(from: url)
             let result = try await upload.execute(book, sessionID: session)
             if result.duplicate == false { addedCount += 1 }
+            succeeded = true
             message = result.duplicate ? "Уже в библиотеке" : "Добавлена"
         } catch is CancellationError {
             return
         } catch CocoaError.userCancelled {
             return
         } catch {
-            if upload.sessionID == session { message = BookTransferMessage.reason(error) }
+            if upload.sessionID == session {
+                succeeded = false
+                message = BookTransferMessage.reason(error)
+            }
         }
     }
 
     func clear() {
+        succeeded = false
         message = nil
         addedCount = 0
     }
@@ -52,6 +58,7 @@ final class LibraryUploadViewModel: ObservableObject {
     func configurePreview(busy: Bool, message: String?) {
         self.busy = busy
         self.message = message
+        succeeded = message == "Добавлена" || message == "Уже в библиотеке"
     }
     #endif
 }

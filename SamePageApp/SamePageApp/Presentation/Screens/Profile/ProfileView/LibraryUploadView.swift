@@ -12,12 +12,13 @@ struct LibraryUploadView: View {
             if uploads.busy {
                 ProgressView("Загрузка…")
             } else if let message = uploads.message {
-                Text(message)
+                StatusMessage(text: message, success: uploads.succeeded)
             }
         } else {
-            Button("Выгрузить книгу", systemImage: "square.and.arrow.up") { choosing = true }
+            Button("Выгрузить книгу", systemImage: "tray.and.arrow.up") { choosing = true }
                 .labelStyle(.iconOnly)
-                .tint(.orange)
+                .foregroundStyle(Theme.accent).font(.system(size: 21, weight: .medium))
+                .frame(width: 44, height: 44)
                 .disabled(uploads.busy || folder.running)
                 .fileImporter(isPresented: $choosing, allowedContentTypes: [.epub]) { result in
                     Task { await uploads.select(result) }
