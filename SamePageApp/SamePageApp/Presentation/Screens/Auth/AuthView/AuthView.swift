@@ -54,7 +54,6 @@ struct AuthView: View {
                 text: Binding(get: { viewModel.account }, set: viewModel.setAccount)
             )
             .textContentType(viewModel.isRegistering ? .emailAddress : .username)
-            .keyboardType(viewModel.isRegistering ? .emailAddress : .default)
 
             if viewModel.isRegistering {
                 TextField("Username", text: Binding(get: { viewModel.username }, set: viewModel.setUsername))
@@ -66,6 +65,7 @@ struct AuthView: View {
                 .onSubmit { Task { await viewModel.submit() } }
         }
         .textFieldStyle(.roundedBorder)
+        .keyboardType(.asciiCapable)
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
     }

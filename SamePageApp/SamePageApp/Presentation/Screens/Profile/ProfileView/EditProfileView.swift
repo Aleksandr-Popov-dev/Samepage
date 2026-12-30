@@ -27,6 +27,7 @@ struct EditProfileView: View {
                     .accessibilityLabel("Сменить аватар")
                     TextField("Полное имя", text: Binding(get: { model.name }, set: model.setName))
                         .textContentType(.name)
+                        .keyboardType(.asciiCapable)
                         .textFieldStyle(.roundedBorder)
                     if let error = model.error {
                         Text(error).foregroundStyle(.red)
