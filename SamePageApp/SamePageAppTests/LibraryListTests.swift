@@ -24,7 +24,7 @@ struct LibraryListTests {
             let items = (offset..<min(offset + 100, total)).map { i in
                 """
                 {"book_id":"\(UUID())","title":"\(i)","author":"","language":"ru",
-                "status":"reading","progress":0.426,"updated_at":"2026-01-01T10:00:00Z"}
+                "status":"reading","progress":0.426,"source_url":"https://example.org/book","attribution":"Источник","updated_at":"2026-01-01T10:00:00Z"}
                 """
             }.joined(separator: ",")
             let json = #"{"items":[\#(items)],"offset":\#(offset),"limit":100,"total":\#(total)}"#
@@ -42,6 +42,8 @@ struct LibraryListTests {
         await model.task?.value
         #expect(requests == ["reading-0", "reading-100", "finished-0", "postponed-0"])
         let original = model.items
+        #expect(original.first?.source?.absoluteString == "https://example.org/book")
+        #expect(original.first?.attribution == "Источник")
         #expect(original.count == 101 && original.last?.percent == 43)
         model.select(.postponed)
         #expect(model.items.isEmpty && requests.count == 4)

@@ -152,7 +152,7 @@ struct TabNavigationView: View {
             ProfileHeaderView(user: user) { viewModel.present(.edit) }
         }
         HStack {
-            Text("Библиотека").font(Theme.section)
+            Text("Моя библиотека").font(Theme.section)
             Spacer()
             LibraryUploadView(showsResult: false)
             Button("Выгрузить книги из папки", systemImage: "folder") {

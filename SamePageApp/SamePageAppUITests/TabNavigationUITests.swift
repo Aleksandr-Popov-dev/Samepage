@@ -46,7 +46,7 @@ final class TabNavigationUITests: XCTestCase {
         back()
 
         tap("Профиль")
-        title("Библиотека")
+        title("Моя библиотека")
         tap("Отложенное")
         tap("Редактировать профиль")
         title("Редактировать профиль")

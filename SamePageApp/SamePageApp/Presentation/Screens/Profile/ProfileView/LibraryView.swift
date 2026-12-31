@@ -12,7 +12,7 @@ struct LibraryView: View {
             error: library.error, actionError: library.actionError, performing: library.performing,
             select: library.select, retry: library.invalidate, present: library.present
         )
-        .sheet(item: Binding(get: { library.menu }, set: library.present)) { item in
+        .fullScreenCover(item: Binding(get: { library.menu }, set: library.present)) { item in
             LibraryMenuView(item: item) { status in
                 Task { await library.perform(status, reader: reader, main: main) }
             }

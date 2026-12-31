@@ -43,7 +43,7 @@ struct OtherProfileView: View {
                 ProgressView("Загрузка…")
             }
         }
-        .sheet(item: Binding(get: { model.menu }, set: model.present)) { item in
+        .fullScreenCover(item: Binding(get: { model.menu }, set: model.present)) { item in
             SharedBookMenuView(item: item) { status in
                 Task { await model.take(status, reader: reader, main: main, library: library) }
             }

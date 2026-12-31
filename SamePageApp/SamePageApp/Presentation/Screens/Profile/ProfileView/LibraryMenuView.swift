@@ -2,53 +2,40 @@ import SwiftUI
 
 struct LibraryMenuView: View {
     @Environment(\.dismiss) private var dismiss
+    @State private var recommending = false
     @State private var confirmsRemoval = false
     let item: LibraryItem
     let perform: (LibraryAction) -> Void
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 0) {
-                    HStack(spacing: 12) {
-                        BookCoverView(id: item.id, cover: item.cover, detail: true)
-                            .frame(width: 64, height: 96).clipShape(.rect(cornerRadius: 8))
-                        SheetHeader(title: item.title) { dismiss() }
-                    }.padding(.bottom, 12)
-                    Button("Читать", systemImage: "book") { perform(.status(.reading)) }
-                    NavigationLink {
-                        RecommendationView(choice: .friendFor(item)) { dismiss() }
-                    } label: {
-                        Label("Порекомендовать", systemImage: "paperplane")
-                    }
-                    if item.status != .finished {
-                        Button("Прочитано", systemImage: "checkmark.circle") { perform(.status(.finished)) }
-                            .accessibilityIdentifier("mark-finished")
-                    }
-                    if item.status != .postponed {
-                        Button("Отложенное", systemImage: "bookmark") { perform(.status(.postponed)) }
-                            .accessibilityIdentifier("mark-postponed")
-                    }
-                    Button("Удалить", systemImage: "trash", role: .destructive) {
-                        confirmsRemoval = true
-                    }
-                    .labelStyle(BookActionStyle(destructive: true))
-                }
-                .labelStyle(BookActionStyle())
-                .buttonStyle(.plain)
-                .padding(22)
+        BookDetailsView(book: BookDetails(item), back: { dismiss() }) {
+            Button("Читать", systemImage: "book") { perform(.status(.reading)) }
+            Button("Порекомендовать", systemImage: "paperplane") { recommending = true }
+            if item.status != .finished {
+                Button("Прочитано", systemImage: "checkmark.circle") { perform(.status(.finished)) }
+                    .accessibilityIdentifier("mark-finished")
             }
-            .sheetSurface()
-            .toolbar(.hidden, for: .navigationBar)
+            if item.status != .postponed {
+                Button("Отложенное", systemImage: "bookmark") { perform(.status(.postponed)) }
+                    .accessibilityIdentifier("mark-postponed")
+            }
+            Button("Удалить", systemImage: "trash", role: .destructive) {
+                confirmsRemoval = true
+            }
+            .labelStyle(BookActionStyle(destructive: true))
         }
-        .presentationBackground(Theme.sheet)
+        .labelStyle(BookActionStyle())
+        .buttonStyle(.plain)
+        .sheet(isPresented: $recommending) {
+            RecommendationView(choice: .friendFor(item)) { recommending = false }
+                .presentationDetents([.medium, .large])
+        }
         .alert("Удалить книгу из библиотеки?", isPresented: $confirmsRemoval) {
             Button("Отмена", role: .cancel) {}
             Button("Удалить", role: .destructive) { perform(.delete) }
         } message: {
             Text("Прогресс чтения сбросится.")
         }
-        .presentationDetents([.medium, .large])
     }
 
     #if DEBUG

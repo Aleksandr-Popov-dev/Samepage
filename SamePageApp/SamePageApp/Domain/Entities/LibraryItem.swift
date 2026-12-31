@@ -13,6 +13,8 @@ nonisolated struct LibraryItem: Identifiable, Equatable, Sendable {
     var translator: String?
     var publicationYear: Int?
     var createdAt: Date?
+    var source: URL?
+    var attribution: String?
     var showEdition = false
 
     var editionLabel: String? {

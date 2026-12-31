@@ -176,7 +176,8 @@ extension LibraryRepository: LibraryListRepositoryProtocol {
                 cover: dto.cover, id: dto.bookId, title: dto.title, author: dto.author, language: dto.language,
                 status: status, progress: dto.progress, updatedAt: date,
                 translator: dto.translator, publicationYear: dto.publicationYear,
-                createdAt: dto.createdAt.flatMap { try? Date($0, strategy: .iso8601) }
+                createdAt: dto.createdAt.flatMap { try? Date($0, strategy: .iso8601) },
+                source: dto.sourceUrl.flatMap { URL(string: $0) }, attribution: dto.attribution
             )
         }
         return (items, page.total)
@@ -198,7 +199,8 @@ extension LibraryRepository: LibraryActionRepositoryProtocol {
             cover: dto.cover, id: dto.bookId, title: dto.title, author: dto.author, language: dto.language,
             status: status, progress: dto.progress, updatedAt: date,
             translator: dto.translator, publicationYear: dto.publicationYear,
-            createdAt: dto.createdAt.flatMap { try? Date($0, strategy: .iso8601) }
+            createdAt: dto.createdAt.flatMap { try? Date($0, strategy: .iso8601) },
+            source: dto.sourceUrl.flatMap { URL(string: $0) }, attribution: dto.attribution
         )
     }
 
@@ -220,7 +222,8 @@ extension LibraryRepository: LibraryActionRepositoryProtocol {
             cover: dto.cover, id: id, title: dto.title, author: dto.author, language: dto.language,
             status: status, progress: dto.progress, updatedAt: date,
             translator: dto.translator, publicationYear: dto.publicationYear,
-            createdAt: dto.createdAt.flatMap { try? Date($0, strategy: .iso8601) }
+            createdAt: dto.createdAt.flatMap { try? Date($0, strategy: .iso8601) },
+            source: dto.sourceUrl.flatMap { URL(string: $0) }, attribution: dto.attribution
         )
     }
 

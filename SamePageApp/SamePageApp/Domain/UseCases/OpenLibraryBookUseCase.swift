@@ -46,7 +46,8 @@ struct OpenLibraryBookUseCase {
         let reading = LibraryItem(
             cover: item.cover, id: item.id, title: item.title, author: item.author, language: item.language,
             status: .reading, progress: progress, updatedAt: date,
-            translator: item.translator, publicationYear: item.publicationYear, createdAt: item.createdAt
+            translator: item.translator, publicationYear: item.publicationYear, createdAt: item.createdAt,
+            source: item.source, attribution: item.attribution
         )
         return (book, pages, reading)
     }
