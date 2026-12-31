@@ -12,9 +12,11 @@ struct BookCoverView: View {
     let id: UUID
     let cover: BookCover?
     let detail: Bool
+    let jacket: Bool
 
-    init(id: UUID, cover: BookCover?, detail: Bool = false,
+    init(id: UUID, cover: BookCover?, detail: Bool = false, jacket: Bool = false,
          model: CoverViewModel? = nil) {
+        self.jacket = jacket
         self.id = id
         self.cover = cover
         self.detail = detail
@@ -52,11 +54,18 @@ struct BookCoverView: View {
         Color(red: 24/255, green: 24/255, blue: 25/255)
             .overlay {
                 if let image = model.image {
-                    Image(decorative: image, scale: 1).resizable().scaledToFill()
+                    Canvas { context, size in
+                        let scale = max(size.width / CGFloat(image.width), size.height / CGFloat(image.height))
+                        let width = CGFloat(image.width) * scale * (jacket ? 1.32 : 1)
+                        let height = CGFloat(image.height) * scale * (jacket ? 1.32 : 1)
+                        let y = (size.height - height) * (jacket ? 0 : 0.5)
+                        let bounds = CGRect(x: (size.width - width) / 2, y: y, width: width, height: height)
+                        context.draw(Image(decorative: image, scale: 1), in: bounds)
+                    }
                 } else if model.loading {
                     ProgressView().tint(.white)
                 } else {
-                    Image(systemName: "book").foregroundStyle(Theme.muted)
+                    Image("v2Book").resizable().frame(width: 24, height: 24).foregroundStyle(Theme.muted)
                 }
             }
             .clipped()

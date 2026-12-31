@@ -39,7 +39,12 @@ final class CatalogUITests: XCTestCase {
         tap("Профиль")
         tap("Каталог")
         XCTAssertEqual(query.value as? String, "Пушкин")
+        let jacket = app.buttons["Метель"].firstMatch
+        let width = min(600, app.frame.width)
+        XCTAssertEqual(jacket.frame.width, (width - 44 - 16) / 2, accuracy: 2)
         tap("Очистить")
+        XCTAssertTrue(app.staticTexts["Читают друзья"].exists || app.staticTexts["От любимых авторов"].exists
+                      || app.staticTexts["Найдите книгу по названию или автору"].exists)
         query.tap()
         query.typeText("Метель\n")
         XCTAssertTrue(app.buttons["Метель"].firstMatch.waitForExistence(timeout: 10))
