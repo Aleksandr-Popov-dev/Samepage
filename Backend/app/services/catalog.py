@@ -9,9 +9,11 @@ from app.domain.epub import read_epub
 from app.models import Book, BookContent, CatalogBook
 from app.repositories.catalog import CatalogRepository
 from app.repositories.covers import CoverRepository
-from app.schemas.catalog import Publication
+from app.schemas.catalog import CatalogItem, CatalogQuery, Publication
+from app.schemas.common import Page
 from app.schemas.library import BookModel
 from app.services.covers import CoverService, cleanup
+from app.services.library import LibraryService
 
 
 class CatalogService:
@@ -117,3 +119,30 @@ class CatalogService:
                     logging.warning(
                         "Обложка %s пропущена (%s)", bid, type(error).__name__
                     )
+
+    async def items(self, user: UUID, books: list[Book]) -> list[CatalogItem]:
+        if not books:
+            return []
+        own = await self.repo.personal(user, [b.catalog.dedup_key for b in books])
+        library = LibraryService(self.repo, self.media_root)
+        result = []
+        for book in books:
+            pair = own.get(book.catalog.dedup_key)
+            result.append(
+                CatalogItem(
+                    **(await library.summary(book)).model_dump(),
+                    library_item=await library.item(*pair) if pair else None,
+                )
+            )
+        return result
+
+    async def search(self, user: UUID, query: CatalogQuery) -> Page[CatalogItem]:
+        text = query.q.lower().replace("ё", "е")
+        async with self.repo.session.begin():
+            books, total = await self.repo.search(text, query.limit, query.offset)
+            return Page[CatalogItem](
+                items=await self.items(user, books),
+                total=total,
+                limit=query.limit,
+                offset=query.offset,
+            )

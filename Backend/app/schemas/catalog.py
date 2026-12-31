@@ -2,7 +2,8 @@ from typing import Annotated
 
 from pydantic import Field, HttpUrl, StrictBool, StringConstraints
 
-from app.schemas.common import ApiModel
+from app.schemas.common import ApiModel, Pagination
+from app.schemas.library import BookSummary, LibraryItem
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
@@ -32,3 +33,12 @@ class Publication(ApiModel):
     edition: Text
     source_url: HttpUrl
     rights: Rights
+
+
+class CatalogQuery(Pagination):
+    q: Text
+    limit: int = Field(default=20, ge=1, le=100)
+
+
+class CatalogItem(BookSummary):
+    library_item: LibraryItem | None

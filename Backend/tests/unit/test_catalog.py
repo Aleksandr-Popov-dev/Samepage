@@ -39,3 +39,17 @@ async def test_unconfirmed(tmp_path: Path) -> None:
     )
     assert await CatalogService(repo, tmp_path).import_one(tmp_path, source) == "rights_missing"
     repo.session.begin.assert_not_called()
+
+
+async def test_empty_search(tmp_path: Path) -> None:
+    from unittest.mock import AsyncMock, MagicMock
+    from uuid import uuid4
+
+    from app.schemas.catalog import CatalogQuery
+    from app.services.catalog import CatalogService
+
+    repo = MagicMock()
+    repo.search = AsyncMock(return_value=([], 0))
+    result = await CatalogService(repo, tmp_path).search(uuid4(), CatalogQuery(q=" ЁЖ "))
+    repo.search.assert_awaited_once_with("еж", 20, 0)
+    assert result.items == []

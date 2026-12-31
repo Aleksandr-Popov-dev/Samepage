@@ -1148,3 +1148,42 @@ async def test_cover_upload_validation(
     assert (await client.get(path + "?size=invalid")).status_code == 422
     client.headers.pop("authorization")
     assert (await client.put(path, files=files)).status_code == 401
+
+
+async def publish_test_book(
+    app: FastAPI, client: AsyncClient, title: str, author: str, published: bool = True
+) -> UUID:
+    body = dict(payload(), title=title, author=author)
+    result = (await client.post(URL, json=body)).raise_for_status().json()
+    bid = UUID(result["book_id"])
+    async with app.state.session_factory.begin() as session:
+        key = await session.scalar(select(UserBook.dedup_key).where(UserBook.book_id == bid))
+        session.add(CatalogBook(
+            book_id=bid, source_url="https://example.org", rights={}, authors=[],
+            is_published=published, dedup_key=key,
+        ))
+    return bid
+
+
+async def test_catalog_search(
+    app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient
+) -> None:
+    url = "/api/v1/catalog/books"
+    for title, author in [("Ёж", "А"), ("Б", "Ежов"), ("А", "Снежинка")]:
+        await publish_test_book(app, client, title, author)
+    await publish_test_book(app, client, "Ёж", "Скрыт", False)
+    await client.post(URL, json=dict(payload(), title="Ёж личный"))
+    for query in [{}, {"q": " "}, {"q": "а", "limit": 101}, {"q": "а", "offset": -1}]:
+        assert (await client.get(url, params=query)).status_code == 422
+    q = {"q": "  еЖ "}
+    page = (await client.get(url, params=q)).raise_for_status().json()
+    assert page["limit"] == 20 and page["total"] == 3
+    assert [b["title"] for b in page["items"]] == ["Ёж", "Б", "А"]
+    assert all(b["library_item"] and "chapters" not in b for b in page["items"])
+    other = headers(app, users[1])
+    second = (await client.get(url, params=dict(q, limit=1, offset=1), headers=other)).json()
+    assert second["items"] == [dict(page["items"][1], library_item=None)]
+    for params in [dict(q, offset=3), {"q": "%_"}]:
+        assert (await client.get(url, params=params)).json()["items"] == []
+    client.headers.pop("authorization")
+    assert (await client.get(url, params=q)).status_code == 401
