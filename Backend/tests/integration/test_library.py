@@ -2,8 +2,10 @@ import asyncio
 import json
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
+from pathlib import Path
 from unittest.mock import patch
 from uuid import UUID, uuid4
+from zipfile import ZipFile
 
 import pytest
 from alembic import command
@@ -12,6 +14,7 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import delete, select
 
+from app.catalog import run
 from app.core.config import Settings
 from app.core.security import create_access_token
 from app.main import create_app
@@ -876,3 +879,67 @@ async def test_catalog_lifetime(
     (await client.delete(f"{URL}/{personal['book_id']}")).raise_for_status()
     async with app.state.session_factory() as session:
         assert await session.get(BookContent, cid) is None
+
+
+async def test_catalog_batch(
+    app: FastAPI, client: AsyncClient, settings: Settings, tmp_path: Path
+) -> None:
+    title = uuid4().hex
+    source = dict(
+        title=title,
+        file="book.epub",
+        authors=[{"name": "Толстой"}],
+        translator=None,
+        publication_year=1900,
+        edition="Первая",
+        source_url="https://example.org/test",
+        rights=dict(
+            confirmed=True,
+            text="internal",
+            translation="Нет",
+            illustrations="Нет",
+            attribution="Автор",
+        ),
+    )
+    with ZipFile(tmp_path / "book.epub", "w") as archive:
+        archive.writestr("mimetype", "application/epub+zip")
+        archive.writestr(
+            "META-INF/container.xml",
+            '<container><rootfiles><rootfile full-path="p.opf"/></rootfiles></container>',
+        )
+        archive.writestr(
+            "p.opf",
+            '<package><manifest><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/></spine></package>',
+        )
+        archive.writestr(
+            "a.xhtml", "<html><body><h1>Начало</h1><p>Текст главы</p></body></html>"
+        )
+    (tmp_path / "broken.epub").write_bytes(b"invalid")
+    manifest = tmp_path / "batch.json"
+    manifest.write_text(json.dumps([{**source, "file": "broken.epub"}, source]))
+    private = (await client.post(URL, json=payload())).raise_for_status().json()
+    try:
+        reports = await asyncio.gather(run(manifest, settings), run(manifest, settings))
+        assert all(r[0]["result"] == "failed_BadZipFile" for r in reports)
+        assert sorted(r[1]["result"] for r in reports) == ["duplicate", "published"]
+        result = await client.post(URL, json={**payload(), "title": title})
+        item = result.raise_for_status().json()
+        assert item["book_id"] != private["book_id"] and item["is_published"]
+        assert (
+            item["source_url"] == source["source_url"]
+            and item["attribution"] == "Автор"
+        )
+        assert "internal" not in result.text
+        async with app.state.session_factory() as session:
+            own = await session.get(Book, UUID(private["book_id"]))
+            public = await session.get(Book, UUID(item["book_id"]))
+            assert public.content_id == own.content_id and public.uploaded_by is None
+            assert own.catalog is None
+    finally:
+        async with app.state.session_factory.begin() as session:
+            ids = select(Book.id).where(Book.title == title)
+            await session.execute(delete(UserBook).where(UserBook.book_id.in_(ids)))
+            await session.execute(
+                delete(CatalogBook).where(CatalogBook.book_id.in_(ids))
+            )
+            await session.execute(delete(Book).where(Book.title == title))

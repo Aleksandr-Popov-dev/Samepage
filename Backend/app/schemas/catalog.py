@@ -1,0 +1,31 @@
+from typing import Annotated
+
+from pydantic import Field, HttpUrl, StrictBool, StringConstraints
+
+from app.schemas.common import ApiModel
+
+Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+class Author(ApiModel):
+    name: Text
+    aliases: list[Text] = Field(default_factory=list)
+
+
+class Rights(ApiModel):
+    confirmed: StrictBool
+    text: Text
+    translation: Text
+    illustrations: Text
+    attribution: Text
+
+
+class Publication(ApiModel):
+    file: Text
+    title: Text = Field(max_length=500)
+    authors: list[Author] = Field(min_length=1)
+    translator: Text | None
+    publication_year: int | None
+    edition: Text
+    source_url: HttpUrl
+    rights: Rights
