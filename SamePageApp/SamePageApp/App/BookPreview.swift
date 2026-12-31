@@ -5,7 +5,7 @@ enum BookPreview: CaseIterable {
     case empty, loading, downloading, downloadError, error, returnToBook, reading
 
     func makeViewModel() -> BookViewModel {
-        let model = AppDependencies().makeBookViewModel()
+        let model = AppDependencies().makeBookViewModel(defaults: nil)
         let hasBook = self == .reading || self == .returnToBook
         let layout = hasBook ? BookPagination(bookID: UUID(), pages: BookPagePreview.pages, progress: 0) : nil
         model.configurePreview(

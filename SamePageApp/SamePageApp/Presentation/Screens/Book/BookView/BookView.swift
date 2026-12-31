@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 struct BookView: View {
     @ObservedObject var viewModel: BookViewModel
+    var isActive = true
     @Environment(\.scenePhase) private var phase
     @State private var finger: SpatialEventCollection.Event.ID?
     @State private var interrupted = false
@@ -16,8 +17,17 @@ struct BookView: View {
                     await viewModel.paginate(for: geometry.size)
                 }
         }
-        .background(Color.black.ignoresSafeArea())
-        .preferredColorScheme(.dark)
+        .overlay(alignment: .top) {
+            if isActive, case .reading = viewModel.state, viewModel.isPanelVisible {
+                ReaderControls(model: viewModel)
+                    .transition(.asymmetric(insertion: .opacity, removal: .identity))
+            }
+        }
+        .background(viewModel.readingSettings.paperColor.ignoresSafeArea())
+        .overlay {
+            Color.black.opacity(1 - viewModel.readingSettings.intensity)
+                .ignoresSafeArea().allowsHitTesting(false)
+        }
         .fileImporter(isPresented: $showsImporter, allowedContentTypes: [.epub]) { result in
             Task { await viewModel.handleSelection(result) }
         }
@@ -72,11 +82,11 @@ struct BookView: View {
             .padding(.horizontal, 24).padding(.bottom, Theme.panelClearance)
         case .reading(let page, let counter):
             let layout = ReaderLayout(size: page.style.size, compact: viewModel.isPanelVisible)
-            BookPageView(page: page)
+            BookPageView(page: page, settings: viewModel.settings)
                 .overlay(alignment: .bottom) {
                     Text(verbatim: counter)
                         .font(.system(size: 14))
-                        .monospacedDigit().foregroundStyle(Theme.muted)
+                        .monospacedDigit().foregroundStyle(viewModel.settings.counterColor)
                         .frame(height: page.style.footerHeight)
                 }
                 .scaleEffect(layout.scale, anchor: .top)

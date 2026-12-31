@@ -39,7 +39,7 @@ struct AppDependencies {
         LoadCoverUseCase(repository: CoverRepository(client: client, sessions: sessions, storage: currentBook.storage))
     }
 
-    func makeBookViewModel() -> BookViewModel {
+    func makeBookViewModel(defaults: UserDefaults? = .standard) -> BookViewModel {
         let repository = BookRepository(parser: EpubParserService())
         let library = LibraryRepository(client: client, sessions: sessions, storage: currentBook.storage)
         return BookViewModel(
@@ -49,6 +49,7 @@ struct AppDependencies {
             saveBook: SaveCurrentBookUseCase(repository: currentBook),
             savePosition: SaveReadingPositionUseCase(repository: currentBook),
             uploadBook: UploadCurrentBookUseCase(repository: library),
+            preferences: defaults.map { ReaderSettingsUseCase(repository: ReaderSettingsRepository(defaults: $0)) },
             connectivity: ObserveConnectivityUseCase(service: NetworkMonitorService())
         )
     }

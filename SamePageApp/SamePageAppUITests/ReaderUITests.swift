@@ -39,4 +39,45 @@ final class ReaderUITests: XCTestCase {
         XCTAssertEqual(counter.label, rotated)
         XCTAssertEqual(counter.frame.height, original.height, accuracy: 1)
     }
+
+    func testReadingSettings() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        let counter = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "[0-9]+ / [0-9]+")).firstMatch
+        guard counter.waitForExistence(timeout: 6) else { throw XCTSkip("Нужен открытый EPUB") }
+        let page = counter.label
+        func openPanel() {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).doubleTap()
+            XCTAssertTrue(app.buttons["Каталог"].waitForExistence(timeout: 4))
+        }
+        openPanel()
+        let light = app.buttons["Включить светлую тему"]
+        let dark = app.buttons["Включить тёмную тему"]
+        let change = light.exists ? light : dark
+        let restore = light.exists ? dark : light
+        let slider = app.descendants(matching: .any)["Яркость"].firstMatch
+        let original = try XCTUnwrap(slider.value as? String)
+        change.tap()
+        let extreme: CGFloat = original == "0%" ? 0.99 : 0.01
+        slider.coordinate(withNormalizedOffset: CGVector(dx: extreme, dy: 0.5)).tap()
+        let expected = extreme > 0.5 ? "100%" : "0%"
+        XCTAssertEqual(slider.value as? String, expected)
+        app.buttons["Каталог"].tap()
+        XCTAssertTrue(app.buttons["Каталог"].isSelected)
+        XCTAssertTrue(restore.waitForNonExistence(timeout: 3))
+        app.buttons["Книга"].tap()
+        XCTAssertTrue(restore.exists)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(counter.waitForExistence(timeout: 6))
+        openPanel()
+        XCTAssertTrue(restore.exists)
+        XCTAssertEqual(slider.value as? String, expected)
+        restore.tap()
+        let initialValue = Double(original.dropLast()) ?? 100
+        let x = 15 + (slider.frame.width - 30) * initialValue / 100
+        slider.coordinate(withNormalizedOffset: CGVector(dx: x / slider.frame.width, dy: 0.5)).tap()
+        XCTAssertEqual(counter.label, page)
+    }
 }

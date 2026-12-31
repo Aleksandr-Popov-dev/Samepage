@@ -7,7 +7,7 @@ struct MainView: View {
 
     var body: some View {
         ZStack {
-            BookView(viewModel: book)
+            BookView(viewModel: book, isActive: viewModel.selected == .book)
                 .ignoresSafeArea(.keyboard)
                 .opacity(viewModel.selected == .book ? 1 : 0)
                 .allowsHitTesting(viewModel.selected == .book)
@@ -36,7 +36,7 @@ struct MainView: View {
         .background(Color.black.ignoresSafeArea())
         .tint(Theme.accent)
         .foregroundStyle(Theme.text)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(viewModel.selected == .book && book.readingSettings.light ? .light : .dark)
     }
 }
 

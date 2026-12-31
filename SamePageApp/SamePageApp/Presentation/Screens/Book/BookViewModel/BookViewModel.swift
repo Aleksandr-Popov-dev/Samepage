@@ -6,6 +6,7 @@ import OSLog
 final class BookViewModel: ObservableObject {
     // MARK: - Published
 
+    @Published private(set) var settings: ReaderSettings
     @Published private(set) var isPanelVisible = false
     @Published private(set) var book: Book?
     @Published private(set) var isImporting = false
@@ -31,6 +32,7 @@ final class BookViewModel: ObservableObject {
 
     // MARK: - Dependencies
 
+    private let preferences: ReaderSettingsUseCase?
     private let importBook: ImportBookUseCase
     private let paginateBook: PaginateBookUseCase
     private let restoreBook: RestoreCurrentBookUseCase
@@ -59,8 +61,11 @@ final class BookViewModel: ObservableObject {
         saveBook: SaveCurrentBookUseCase,
         savePosition: SaveReadingPositionUseCase,
         uploadBook: UploadCurrentBookUseCase,
+        preferences: ReaderSettingsUseCase? = nil,
         connectivity: ObserveConnectivityUseCase? = nil
     ) {
+        self.preferences = preferences
+        settings = preferences?.load() ?? ReaderSettings()
         self.connectivity = connectivity
         self.uploadBook = uploadBook
         self.restoreBook = restoreBook
@@ -87,6 +92,21 @@ final class BookViewModel: ObservableObject {
     func returnToBook() {
         guard case .error(_, true) = state else { return }
         errorMessage = nil
+    }
+
+    func toggleTheme() {
+        settings.light.toggle()
+        preferences?.save(settings)
+    }
+
+    func setBrightness(_ value: Double) {
+        settings.setBrightness(value)
+        preferences?.save(settings)
+    }
+
+    var readingSettings: ReaderSettings {
+        guard case .reading = state else { return ReaderSettings() }
+        return settings
     }
 
     func beginTouch(_ point: CGPoint, time: TimeInterval) {

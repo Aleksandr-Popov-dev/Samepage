@@ -3,6 +3,7 @@ import SwiftUI
 
 struct BookPageView: View {
     let page: BookPage
+    var settings = ReaderSettings()
 
     var body: some View {
         Canvas { context, size in
@@ -10,7 +11,7 @@ struct BookPageView: View {
                 graphics.translateBy(x: 0, y: size.height)
                 graphics.scaleBy(x: 1, y: -1)
                 graphics.textMatrix = .identity
-                graphics.setFillColor(Theme.paper.resolve(in: context.environment).cgColor)
+                graphics.setFillColor(settings.inkColor.resolve(in: context.environment).cgColor)
                 for line in page.lines {
                     let text = page.style.attributedText(line.text, kind: line.kind)
                     graphics.textPosition = CGPoint(x: line.baseline.x, y: size.height - line.baseline.y)
@@ -19,7 +20,7 @@ struct BookPageView: View {
             }
         }
         .frame(width: page.style.size.width, height: page.style.size.height)
-        .background(.black)
+        .background(settings.paperColor)
         .accessibilityLabel(Text(verbatim: page.lines.map(\.text).joined()))
     }
 }
