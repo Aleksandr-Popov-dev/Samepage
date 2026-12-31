@@ -15,6 +15,9 @@ from app.schemas.library import (
     LibraryItem,
     LibraryQuery,
     LibraryUpload,
+    MatchedUpload,
+    MatchRequest,
+    MatchResult,
     OtherLibraryItem,
     ProgressUpdate,
     StatusUpdate,
@@ -101,10 +104,39 @@ class LibraryService:
             raise DomainError(ErrorCode.BOOK_ID_CONFLICT)
         return book, key, None
 
-    async def upload(self, user_id: UUID, body: LibraryUpload) -> UploadResult:
+    async def match(self, user_id: UUID, body: MatchRequest) -> MatchResult:
+        key = make_dedup_key(body.title, body.author, body.content_hash)
+        async with self.repository.session.begin():
+            own = await self.repository.own_ids(user_id, [key])
+            if key in own:
+                return MatchResult(book_id=own[key])
+            book = await self.repository.published(key)
+            return MatchResult(book_id=book.id if book else None)
+
+    async def resolve_match(
+        self, user_id: UUID, body: MatchedUpload
+    ) -> tuple[Book, str, UserBook | None]:
+        key = make_dedup_key(body.title, body.author, body.content_hash)
+        bid = body.matched_book_id
+        existing = await self.repository.find_entry(user_id, bid, key)
+        if existing and existing[0].id == bid and existing[1].dedup_key == key:
+            return existing[0], key, existing[1]
+        published = await self.repository.published(key)
+        if published is None or published.id != bid:
+            raise DomainError(ErrorCode.BOOK_NOT_FOUND)
+        if existing:
+            return existing[0], key, existing[1]
+        return published, key, None
+
+    async def upload(
+        self, user_id: UUID, body: LibraryUpload | MatchedUpload
+    ) -> UploadResult:
         async with self.repository.session.begin():
             await self.repository.lock_owner(user_id)
-            book, key, existing = await self.resolve(user_id, body)
+            if isinstance(body, MatchedUpload):
+                book, key, existing = await self.resolve_match(user_id, body)
+            else:
+                book, key, existing = await self.resolve(user_id, body)
             if existing:
                 return self._result(book, existing, duplicate=True)
 

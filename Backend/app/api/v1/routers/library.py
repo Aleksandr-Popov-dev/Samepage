@@ -8,9 +8,16 @@ from app.api.dependencies.auth import CurrentUser
 from app.api.dependencies.library import Library
 from app.schemas.common import ErrorResponse, Page
 from app.schemas.library import (
-    LibraryItem, LibraryQuery, LibraryUpload, ProgressUpdate, StatusUpdate, UploadResult,
+    LibraryItem,
+    LibraryQuery,
+    LibraryUpload,
+    MatchedUpload,
+    MatchRequest,
+    MatchResult,
+    ProgressUpdate,
+    StatusUpdate,
+    UploadResult,
 )
-
 
 router = APIRouter(tags=["library"], route_class=BookUploadRoute)
 
@@ -32,19 +39,27 @@ async def library_list(
     return await service.list_entries(user.id, query)
 
 
+@router.post("/me/library/match")
+async def match(
+    body: MatchRequest, user: CurrentUser, service: Library
+) -> MatchResult:
+    return await service.match(user.id, body)
+
+
 @router.post(
     "/me/library",
     status_code=201,
     responses={
         200: {"model": UploadResult},
         401: {"model": ErrorResponse},
+        404: {"model": ErrorResponse},
         409: {"model": ErrorResponse},
         413: {"model": ErrorResponse},
         422: {"model": ErrorResponse},
     },
 )
 async def upload(
-    body: LibraryUpload,
+    body: LibraryUpload | MatchedUpload,
     response: Response,
     user: CurrentUser,
     service: Library,

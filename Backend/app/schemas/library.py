@@ -30,10 +30,28 @@ class BookModel(ApiModel):
     chapters: list[Chapter] = Field(repr=False)
 
 
-class LibraryUpload(BookModel):
+class ImportState(ApiModel):
     status: BookStatus = BookStatus.READING
     progress: float = Field(default=0, strict=True, ge=0, le=1)
     updated_at: UTCDateTime | None = None
+
+
+class LibraryUpload(BookModel, ImportState):
+    pass
+
+
+class MatchRequest(ApiModel):
+    title: BookString = Field(min_length=1, max_length=500)
+    author: BookString = Field(max_length=300)
+    content_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
+class MatchResult(ApiModel):
+    book_id: UUID | None
+
+
+class MatchedUpload(MatchRequest, ImportState):
+    matched_book_id: UUID
 
 
 class BookSummary(ApiModel):

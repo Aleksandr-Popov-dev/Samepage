@@ -13,6 +13,7 @@ from app.schemas.library import (
     AddFromLibrary,
     LibraryQuery,
     LibraryUpload,
+    MatchRequest,
     ProgressUpdate,
     StatusUpdate,
 )
@@ -168,3 +169,18 @@ async def test_missing_source_does_not_change_library(repo: MagicMock) -> None:
     assert error.value.code == ErrorCode.BOOK_NOT_FOUND
     repo.find_entry.assert_not_called()
     repo.save.assert_not_called()
+
+
+def test_hash_vector() -> None:
+    pairs = [("И\u0306/я", '"Текст"\r\nстрока\r\\\t'), ("Б", "ё")]
+    assert content_hash(pairs) == "237b69116429c24a0af847d3e2a7078f007514f30051434877fd87ec64e8eabb"
+    assert content_hash(pairs) == content_hash([("Й/я", '"Текст"\nстрока\n\\\t'), ("Б", "ё")])
+    assert content_hash(pairs) != content_hash(reversed(pairs))
+
+
+async def test_match_prefers_own(repo: MagicMock) -> None:
+    own = uuid4()
+    repo.own_ids.return_value = {make_dedup_key("A", "", "a" * 64): own}
+    request = MatchRequest(title=" a ", author="", content_hash="a" * 64)
+    assert (await LibraryService(repo).match(uuid4(), request)).book_id == own
+    repo.published.assert_not_awaited()

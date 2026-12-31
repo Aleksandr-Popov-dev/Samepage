@@ -17,6 +17,7 @@ from sqlalchemy import delete, select
 from app.catalog import run
 from app.core.config import Settings
 from app.core.security import create_access_token
+from app.domain.dedup import content_hash
 from app.main import create_app
 from app.models import Book, BookContent, CatalogBook, Recommendation, User, UserBook
 from app.repositories.library import LibraryRepository
@@ -943,3 +944,54 @@ async def test_catalog_batch(
                 delete(CatalogBook).where(CatalogBook.book_id.in_(ids))
             )
             await session.execute(delete(Book).where(Book.title == title))
+
+
+async def test_matching_import(
+    app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient
+) -> None:
+    query = dict(title=" война И мир ", author="толстой",
+                 content_hash=content_hash([("Начало", "Текст главы")]))
+    match = URL + "/match"
+    other = headers(app, users[1])
+    assert (await client.post(match, json={**query, "content_hash": "invalid"})).status_code == 422
+    assert (await client.post(match, json=query)).json() == {"book_id": None}
+    bid = (await client.post(URL, json=payload())).json()["book_id"]
+    assert (await client.post(match, json=query)).json() == {"book_id": bid}
+    assert (await client.post(match, json=query, headers=other)).json() == {"book_id": None}
+    short = dict(query, matched_book_id=bid, progress=0.36)
+    assert (await client.post(URL, json=short, headers=other)).status_code == 404
+    async with app.state.session_factory.begin() as session:
+        key = await session.scalar(select(UserBook.dedup_key).where(UserBook.book_id == UUID(bid)))
+        session.add(CatalogBook(book_id=UUID(bid), source_url="https://example.org",
+                                rights={}, authors=[], dedup_key=key, is_published=True))
+    assert (await client.post(match, json=query, headers=other)).json() == {"book_id": bid}
+    assert (await client.get(URL + "/current", headers=other)).status_code == 404
+    bad = {**short, "author": "Подмена"}
+    assert (await client.post(URL, json=bad, headers=other)).status_code == 404
+    async with app.state.session_factory.begin() as session:
+        (await session.get(CatalogBook, UUID(bid))).is_published = False
+    assert (await client.post(URL, json=short, headers=other)).status_code == 404
+    async with app.state.session_factory.begin() as session:
+        (await session.get(CatalogBook, UUID(bid))).is_published = True
+    results = await asyncio.gather(*(client.post(URL, json=short, headers=other) for _ in range(2)))
+    assert sorted(r.status_code for r in results) == [200, 201]
+    repeat = await client.post(URL, json={**short, "status": "finished"}, headers=other)
+    assert repeat.json()["progress"] == 0.36 and repeat.json()["duplicate"]
+    assert (await client.post(URL, json=bad, headers=other)).status_code == 404
+
+
+async def test_translations(
+    app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient
+) -> None:
+    await befriend(app, users, client)
+    other = headers(app, users[1])
+    first = (await client.post(URL, json={**payload(), "progress": 0.4}, headers=other)).json()
+    new = {**payload(), "translator": "Иванов", "publication_year": 1910,
+           "chapters": [{"id": 8, "title": "Начало", "text": "Иной перевод"}]}
+    sent = (await client.post(RECS, json={"receiver_id": str(users[1]), "book": new})).json()
+    assert sent["book"]["translator"] == "Иванов" and not sent["book"]["is_published"]
+    saved = (await client.post(f"{RECS}/{sent['id']}/start", headers=other)).json()["library_item"]
+    assert saved["book_id"] != first["book_id"] and saved["publication_year"] == 1910
+    page = (await client.get(URL + "?status=reading", headers=other)).json()
+    assert page["total"] == 2 and page["items"][1]["progress"] == 0.4
+    assert (await client.get(URL + "/current")).status_code == 404
