@@ -5,6 +5,7 @@ import Foundation
 final class LibraryViewModel: ObservableObject {
     // MARK: - Published
 
+    @Published private(set) var revision = UUID()
     @Published private(set) var section = LibrarySection.reading
     @Published private(set) var sections: [LibraryBookStatus: [LibraryItem]] = [:]
     @Published private(set) var loading = false
@@ -50,6 +51,7 @@ final class LibraryViewModel: ObservableObject {
     }
 
     func invalidate() {
+        revision = UUID()
         dirty = true
         refreshIfNeeded()
     }

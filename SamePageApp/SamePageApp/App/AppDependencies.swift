@@ -1,3 +1,4 @@
+import SwiftUI
 import BackgroundTasks
 import Foundation
 import SwiftData
@@ -19,6 +20,14 @@ struct AppDependencies {
         client = APIClient(baseURL: "http://127.0.0.1:8000/api/v1", sessions: sessions) { request in
             try await session.data(for: request)
         }
+    }
+
+    func makeCatalogViewModel() -> CatalogViewModel {
+        let repo = CatalogRepository(client: client)
+        return CatalogViewModel(
+            load: LoadCatalogFeedsUseCase(repository: repo),
+            search: SearchCatalogUseCase(repository: repo)
+        )
     }
 
     func makeCoverLoader() -> LoadCoverUseCase {
@@ -124,3 +133,18 @@ struct AppDependencies {
         )
     }
 }
+
+#if DEBUG
+extension CatalogView {
+    static func preview(
+        query: String = "", empty: Bool = false, loading: Bool = false, error: String? = nil
+    ) -> some SwiftUI.View {
+        let model = AppDependencies().makeCatalogViewModel()
+        let items = ["Метель", "Гробовщик", "Станционный смотритель"].map {
+            CatalogItem(id: UUID(), title: $0, author: "А. С. Пушкин")
+        }
+        model.preview(items: empty ? [] : items, query: query, loading: loading, error: error)
+        return CatalogView(model: model).preferredColorScheme(.dark)
+    }
+}
+#endif

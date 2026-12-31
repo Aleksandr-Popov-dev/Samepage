@@ -10,9 +10,11 @@ struct ContentView: View {
     @StateObject private var other: OtherProfileViewModel
     @StateObject private var friends: FriendsViewModel
     @StateObject private var library: LibraryViewModel
+    @StateObject private var catalog: CatalogViewModel
     @StateObject private var main = MainViewModel()
 
     init(dependencies: AppDependencies) {
+        _catalog = StateObject(wrappedValue: dependencies.makeCatalogViewModel())
         covers = dependencies.makeCoverLoader()
         _uploads = StateObject(wrappedValue: dependencies.makeLibraryUploadViewModel())
         _folder = StateObject(wrappedValue: dependencies.makeFolderUploadViewModel())
@@ -27,7 +29,11 @@ struct ContentView: View {
     var body: some View {
         MainView(viewModel: main, book: book, auth: auth)
             .environment(\.coverLoader, covers)
+            .environmentObject(catalog)
             .environmentObject(uploads)
+            .onChange(of: main.selected) { refreshCatalog() }
+            .onChange(of: friends.accepted.map(\.id)) { refreshCatalog() }
+            .onChange(of: library.revision) { refreshCatalog() }
             .environmentObject(folder)
             .environmentObject(library)
             .environmentObject(friends)
@@ -41,6 +47,8 @@ struct ContentView: View {
             }
             .onChange(of: book.syncCount) { library.invalidate() }
             .onChange(of: auth.session?.user.id) {
+                catalog.reset()
+                refreshCatalog()
                 recommendation.reset(owner: auth.session?.user.id)
                 other.reset()
                 friends.reset(owner: auth.session?.user.id)
@@ -54,6 +62,12 @@ struct ContentView: View {
             .onChange(of: auth.signInCount) {
                 Task { await book.didSignIn() }
             }
+    }
+
+    private func refreshCatalog() {
+        if main.selected == .catalog, let user = auth.session?.user.id {
+            catalog.refresh(user: user)
+        }
     }
 }
 

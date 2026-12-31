@@ -50,6 +50,7 @@ extension MainView {
             reader.tapPage(at: page.style.size.width / 2)
         }
         return MainView(viewModel: model, book: reader, auth: auth.makeViewModel())
+            .environmentObject(AppDependencies().makeCatalogViewModel())
             .environmentObject(AppDependencies().makeLibraryUploadViewModel())
             .environmentObject(AppDependencies().makeFolderUploadViewModel())
             .environmentObject(AppDependencies().makeOtherProfileViewModel())
