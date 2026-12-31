@@ -1,17 +1,19 @@
 import asyncio
 import logging
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID, uuid4
 
 from app.domain.covers import MAX_BYTES, embedded_cover
 from app.domain.dedup import content_hash, make_dedup_key
 from app.domain.epub import read_epub
-from app.models import Book, BookContent, CatalogBook
+from app.domain.errors import DomainError, ErrorCode
+from app.models import Book, BookContent, CatalogBook, UserBook
 from app.repositories.catalog import CatalogRepository
 from app.repositories.covers import CoverRepository
 from app.schemas.catalog import CatalogFeeds, CatalogItem, CatalogQuery, Publication
 from app.schemas.common import Page
-from app.schemas.library import BookModel
+from app.schemas.library import AddFromLibrary, BookModel, LibraryItem
 from app.services.covers import CoverService, cleanup
 from app.services.library import LibraryService
 
@@ -191,3 +193,30 @@ class CatalogService:
                 favorite_authors=await self.items(user, favorites),
                 friends_reading=await self.items(user, friends),
             )
+
+    async def add(
+        self, user: UUID, bid: UUID, body: AddFromLibrary
+    ) -> tuple[LibraryItem, bool]:
+        library = LibraryService(self.repo, self.media_root)
+        async with self.repo.session.begin():
+            await self.repo.lock_owner(user)
+            book = await self.repo.publication(bid)
+            if book is None:
+                raise DomainError(ErrorCode.BOOK_NOT_FOUND)
+            key = book.catalog.dedup_key
+            existing = await self.repo.find_entry(user, bid, key)
+            if existing:
+                own, entry = existing
+                if body.status == "reading":
+                    library.transition(entry, body.status)
+                return await library.item(own, entry), False
+            entry = UserBook(
+                user_id=user,
+                book_id=bid,
+                dedup_key=key,
+                status=body.status,
+                progress=0.0,
+                updated_at=datetime.now(UTC),
+            )
+            await self.repo.save(entry)
+            return await library.item(book, entry), True

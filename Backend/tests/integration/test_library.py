@@ -1218,3 +1218,40 @@ async def test_catalog_feeds(
     assert [b["title"] for b in (await feeds())["friends_reading"]] == ["Д"]
     (await client.delete(f"/api/v1/friends/{users[1]}")).raise_for_status()
     assert (await feeds())["friends_reading"] == []
+
+
+async def test_catalog_add(
+    app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient
+) -> None:
+    bid = await publish_test_book(app, client, "Книга", "Автор")
+    private = (await client.post(URL, json=payload())).json()["book_id"]
+    client.headers.update(headers(app, users[1]))
+    url = f"/api/v1/catalog/books/{bid}/library"
+    content = f"/api/v1/books/{bid}/content"
+    save = {"status": "postponed"}
+    read = {"status": "reading"}
+    for unknown in [private, uuid4()]:
+        result = await client.post(f"/api/v1/catalog/books/{unknown}/library", json=read)
+        assert result.status_code == 404
+    assert (await client.get(content)).status_code == 404
+    assert (await client.post(url, json={"status": "finished"})).status_code == 422
+    results = await asyncio.gather(*(client.post(url, json=save) for _ in range(3)))
+    assert sorted(r.status_code for r in results) == [200, 200, 201]
+    item = results[0].json()
+    assert item["progress"] == 0 and item["status"] == "postponed"
+    assert all(r.json() == item for r in results)
+    assert (await client.get(content)).status_code == 200
+    assert (await client.post(url, json=read)).json()["status"] == "reading"
+    progress = dict(read, progress=0.4, updated_at=datetime.now(UTC).isoformat())
+    item = (await client.put(f"{URL}/{bid}/progress", json=progress)).raise_for_status().json()
+    assert (await client.post(url, json=save)).json() == item
+    assert (await client.post(url, json=read)).json()["progress"] == 0.4
+    item = (await client.patch(f"{URL}/{bid}", json={"status": "finished"})).json()
+    assert (await client.post(url, json=save)).json() == item
+    restart = (await client.post(url, json=read)).json()
+    assert restart["status"] == "reading" and restart["progress"] == 0
+    async with app.state.session_factory.begin() as session:
+        publication = await session.get(CatalogBook, bid)
+        publication.is_published = False
+    assert (await client.post(url, json=read)).status_code == 404
+    assert (await client.get(content)).status_code == 200

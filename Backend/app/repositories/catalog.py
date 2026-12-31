@@ -115,3 +115,11 @@ class CatalogRepository(LibraryRepository):
             .limit(20)
         )
         return list(await self.session.scalars(query))
+
+    async def publication(self, bid: UUID) -> Book | None:
+        return await self.session.scalar(
+            select(Book)
+            .join(CatalogBook)
+            .where(Book.id == bid, CatalogBook.is_published)
+            .with_for_update(read=True, of=CatalogBook)
+        )

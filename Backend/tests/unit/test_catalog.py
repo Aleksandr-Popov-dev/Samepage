@@ -61,3 +61,22 @@ def test_author_groups() -> None:
     assert CatalogService.author_groups("", [
         {"name": "А", "aliases": ["П"]}, {"name": "Б"}
     ]) == [{"а", "п"}, {"б"}]
+
+
+async def test_unavailable_catalog_book(tmp_path: Path) -> None:
+    from unittest.mock import AsyncMock
+    from uuid import uuid4
+
+    import pytest
+
+    from app.domain.errors import DomainError
+    from app.schemas.library import AddFromLibrary
+
+    repo = MagicMock()
+    repo.lock_owner = AsyncMock()
+    repo.publication = AsyncMock(return_value=None)
+    with pytest.raises(DomainError):
+        await CatalogService(repo, tmp_path).add(
+            uuid4(), uuid4(), AddFromLibrary(status="reading")
+        )
+    repo.find_entry.assert_not_called()
