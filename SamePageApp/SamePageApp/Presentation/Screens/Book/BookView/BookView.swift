@@ -4,7 +4,6 @@ import UniformTypeIdentifiers
 struct BookView: View {
     @ObservedObject var viewModel: BookViewModel
     @Environment(\.scenePhase) private var phase
-    @GestureState private var tracking = false
     @State private var finger: SpatialEventCollection.Event.ID?
     @State private var interrupted = false
     @State private var showsImporter = false
@@ -72,6 +71,7 @@ struct BookView: View {
             .multilineTextAlignment(.center)
             .padding(.horizontal, 24).padding(.bottom, Theme.panelClearance)
         case .reading(let page, let counter):
+            let layout = ReaderLayout(size: page.style.size, compact: viewModel.isPanelVisible)
             BookPageView(page: page)
                 .overlay(alignment: .bottom) {
                     Text(verbatim: counter)
@@ -79,23 +79,26 @@ struct BookView: View {
                         .monospacedDigit().foregroundStyle(Theme.muted)
                         .frame(height: page.style.footerHeight)
                 }
+                .scaleEffect(layout.scale, anchor: .top)
+                .frame(width: layout.size.width * layout.scale, height: layout.size.height * layout.scale, alignment: .top)
                 .contentShape(Rectangle())
                 .gesture(SpatialEventGesture()
-                    .updating($tracking) { _, active, _ in active = true }
                     .onChanged(process)
                     .onEnded { events in
-                        process(events)
+                        if events.first?.phase == .ended { process(events) }
+                        if finger != nil { viewModel.cancelTouch() }
                         resetTouch()
                     })
-                .onChange(of: tracking) { _, active in
-                    if active == false, finger != nil || interrupted { interruptTouch(); resetTouch() }
-                }
                 .onChange(of: phase) { _, _ in interruptTouch() }
                 .onDisappear { interruptTouch(); resetTouch() }
+                .padding(.top, layout.top)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .animation(.timingCurve(0.22, 0.72, 0.24, 1, duration: 0.31), value: layout.compact)
         }
     }
 
     private func process(_ events: SpatialEventCollection) {
+        guard events.isEmpty == false else { return }
         guard phase == .active, events.count == 1, let event = events.first,
               interrupted == false, finger == nil || finger == event.id else {
             interruptTouch()

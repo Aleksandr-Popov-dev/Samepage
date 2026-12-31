@@ -29,8 +29,10 @@ struct MainView: View {
         .overlay(alignment: .bottom) {
             if viewModel.showsPanel(for: book) {
                 MainTabBarView(viewModel: viewModel)
+                    .transition(.asymmetric(insertion: .offset(y: 110), removal: .identity))
             }
         }
+        .animation(.timingCurve(0.22, 0.72, 0.24, 1, duration: 0.31), value: book.isPanelVisible)
         .background(Color.black.ignoresSafeArea())
         .tint(Theme.accent)
         .foregroundStyle(Theme.text)
@@ -65,7 +67,7 @@ extension MainView {
 
 #Preview("Выбор книги") { MainView.preview(.book) }
 #Preview("Чтение") { MainView.preview(.book, book: .reading) }
-#Preview("Панель поверх страницы") { MainView.preview(.book, book: .reading, panel: true) }
+#Preview("Компактная страница") { MainView.preview(.book, book: .reading, panel: true) }
 #Preview("Загрузка") { MainView.preview(.book, book: .downloading) }
 #Preview("Ошибка") { MainView.preview(.book, book: .error) }
 #Preview("Каталог") { MainView.preview(.catalog, auth: .signedIn) }
