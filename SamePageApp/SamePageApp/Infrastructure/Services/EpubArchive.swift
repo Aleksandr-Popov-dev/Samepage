@@ -70,6 +70,12 @@ nonisolated final class EpubArchive {
         entries[path] != nil
     }
 
+    func readCover(_ path: String) -> Data? {
+        guard let entry = entries[path], entry.size <= CoverImage.maximumBytes,
+              let data = try? read(path), CoverImage.decode(data, pixels: 32) != nil else { return nil }
+        return data
+    }
+
     func read(_ path: String) throws -> Data {
         guard let entry = entries.removeValue(forKey: path) else { throw BookImportError.invalidStructure }
         return try entry.extract(from: data, retainContent: true)

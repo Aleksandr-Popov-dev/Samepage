@@ -6,6 +6,7 @@ nonisolated struct EpubPackage {
     let language: String
     let translator: String?
     let publicationYear: Int?
+    let coverPath: String?
     let documents: [String]
 
     init(archive: EpubArchive) throws {
@@ -19,6 +20,8 @@ nonisolated struct EpubPackage {
         var language = ""
         var field = ""
         var manifest: [String: (href: String, mediaType: String?)] = [:]
+        var coverID: String?
+        var legacyID: String?
         var spine: [String] = []
         var invalid = false
 
@@ -26,6 +29,9 @@ nonisolated struct EpubPackage {
             guard tags.count == 3 else { return }
             switch (tags[1], tags[2]) {
             case ("metadata", _):
+                if tags[2] == "meta", attributes["name"] == "cover" {
+                    legacyID = attributes["content"]
+                }
                 metadata = attributes
                 field = ""
             case ("manifest", "item"):
@@ -36,6 +42,9 @@ nonisolated struct EpubPackage {
                 }
                 let mediaType = attributes["media-type"]?.prefix { $0 != ";" }
                     .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                if attributes["properties"]?.split(whereSeparator: { $0.isWhitespace }).contains("cover-image") == true {
+                    coverID = id
+                }
                 manifest[id] = (href, mediaType)
             case ("spine", "itemref"):
                 guard let id = attributes["idref"] else {
@@ -83,6 +92,9 @@ nonisolated struct EpubPackage {
         publicationYear = year
         author = String(authors.joined(separator: ", ").unicodeScalars.prefix(300))
         self.language = String(language.unicodeScalars.prefix(16))
+        coverPath = (coverID ?? legacyID).flatMap { manifest[$0] }.flatMap {
+            try? Self.resolve($0.href, relativeTo: path)
+        }
         documents = try spine.compactMap { id in
             guard let item = manifest[id] else { throw BookImportError.invalidStructure }
             let document = try Self.resolve(item.href, relativeTo: path)

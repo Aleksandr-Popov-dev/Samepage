@@ -12,9 +12,17 @@ struct RecommendationRepository: RecommendationRepositoryProtocol {
                       translator: $0.translator, publicationYear: $0.publicationYear)
             }
         )
-        try await client.send(APIRequest(
+        let request = APIRequest(
             method: .post, path: "recommendations", body: body, expectedStatuses: [201], userID: owner
-        ))
+        )
+        let response = try await client.data(for: request)
+        guard let data = file?.embeddedCover else { return }
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        if let summary = try? decoder.decode(SentRecommendationDTO.self, from: response).book,
+           let bookID = summary.bookId, summary.isPublished == false, summary.cover == nil {
+            try? await CoverRepository.upload(data, id: bookID, user: owner, client: client)
+        }
     }
 
     func incoming(owner: UUID) async throws -> [IncomingRecommendation] {
@@ -47,7 +55,7 @@ struct RecommendationRepository: RecommendationRepositoryProtocol {
             throw APIError.invalidResponse
         }
         return LibraryItem(
-            id: dto.bookId, title: dto.title, author: dto.author, language: dto.language,
+            cover: dto.cover, id: dto.bookId, title: dto.title, author: dto.author, language: dto.language,
             status: status, progress: dto.progress, updatedAt: date,
             translator: dto.translator, publicationYear: dto.publicationYear,
             createdAt: dto.createdAt.flatMap { try? Date($0, strategy: .iso8601) }

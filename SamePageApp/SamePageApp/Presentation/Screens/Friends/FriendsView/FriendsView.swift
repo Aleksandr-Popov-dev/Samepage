@@ -148,6 +148,10 @@ struct FriendsView: View {
                 .accessibilityLabel("Отклонить рекомендацию")
             }
             .font(.footnote).padding(.trailing, -8)
+            if let id = item.book.bookId {
+                BookCoverView(id: id, cover: item.book.cover, detail: true)
+                    .frame(width: 80, height: 120).clipShape(.rect(cornerRadius: 8))
+            }
             Text(item.book.title).font(.system(size: 24, weight: .bold))
             if !item.book.author.isEmpty {
                 Text(item.book.author).font(.system(size: 15)).foregroundStyle(Theme.muted)

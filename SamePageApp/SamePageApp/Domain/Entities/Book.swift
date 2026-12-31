@@ -10,6 +10,7 @@ nonisolated struct Book: Equatable, Sendable {
 
     let translator: String?
     let publicationYear: Int?
+    var embeddedCover: Data?
     let contentHash: String
 
     init(

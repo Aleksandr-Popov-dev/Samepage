@@ -62,7 +62,7 @@ final class APIClient {
         return request
     }
 
-    private func data(for input: APIRequest) async throws -> Data {
+    func data(for input: APIRequest) async throws -> Data {
         var request = try await makeRequest(input)
         let isPublic = input.path.split(separator: "/").first == "auth"
         let session = isPublic ? nil : try await sessions.authorize(using: self)

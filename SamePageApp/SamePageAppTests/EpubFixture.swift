@@ -2,6 +2,7 @@ import Foundation
 import zlib
 
 struct EpubFixture {
+    var images: [String: Data] = [:]
     var files: [String: String] = [
         "mimetype": "application/epub+zip",
         "META-INF/container.xml": """
@@ -81,6 +82,7 @@ struct EpubFixture {
             count += 1
         }
 
+        for (name, image) in images { add(name, raw: image, compressed: nil) }
         for name in ["mimetype"] + files.keys.filter({ $0 != "mimetype" }).sorted() {
             guard let text = files[name] else { continue }
             let raw = Data(text.utf8)

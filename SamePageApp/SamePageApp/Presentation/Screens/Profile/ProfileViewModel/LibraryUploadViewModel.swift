@@ -8,6 +8,7 @@ final class LibraryUploadViewModel: ObservableObject {
     @Published private(set) var busy = false
     @Published private(set) var message: String?
     @Published private(set) var succeeded = false
+    @Published private(set) var uploadRevision = UUID()
     @Published private(set) var addedCount = 0
 
     // MARK: - Dependencies
@@ -33,6 +34,7 @@ final class LibraryUploadViewModel: ObservableObject {
             let url = try selection.get()
             let book = try await importer.execute(from: url)
             let result = try await upload.execute(book, sessionID: session)
+            uploadRevision = UUID()
             if result.duplicate == false { addedCount += 1 }
             succeeded = true
             message = result.duplicate ? "Уже в библиотеке" : "Добавлена"

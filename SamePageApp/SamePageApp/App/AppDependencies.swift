@@ -21,6 +21,10 @@ struct AppDependencies {
         }
     }
 
+    func makeCoverLoader() -> LoadCoverUseCase {
+        LoadCoverUseCase(repository: CoverRepository(client: client, sessions: sessions, storage: currentBook.storage))
+    }
+
     func makeBookViewModel() -> BookViewModel {
         let repository = BookRepository(parser: EpubParserService())
         let library = LibraryRepository(client: client, sessions: sessions, storage: currentBook.storage)

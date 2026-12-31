@@ -40,7 +40,7 @@ struct RecommendationView: View {
                         if model.loaded && model.books.isEmpty { empty("Пусто") }
                         ForEach(model.books) { book in
                             row(book.id, name: book.title, detail: book.authorAndEdition) {
-                                Image(systemName: "book").foregroundStyle(Theme.accent).frame(width: 24)
+                                BookCoverView(id: book.id, cover: book.cover).frame(width: 36, height: 54)
                             }
                         }
                     case .friendFor:

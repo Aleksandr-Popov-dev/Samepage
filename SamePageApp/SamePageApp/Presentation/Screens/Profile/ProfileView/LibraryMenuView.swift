@@ -10,7 +10,11 @@ struct LibraryMenuView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 0) {
-                    SheetHeader(title: item.title) { dismiss() }.padding(.bottom, 12)
+                    HStack(spacing: 12) {
+                        BookCoverView(id: item.id, cover: item.cover, detail: true)
+                            .frame(width: 64, height: 96).clipShape(.rect(cornerRadius: 8))
+                        SheetHeader(title: item.title) { dismiss() }
+                    }.padding(.bottom, 12)
                     Button("Читать", systemImage: "book") { perform(.status(.reading)) }
                     NavigationLink {
                         RecommendationView(choice: .friendFor(item)) { dismiss() }

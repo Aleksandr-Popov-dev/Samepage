@@ -2,6 +2,7 @@ import Foundation
 
 @MainActor
 final class SessionService {
+    let coverCache: CoverCache
     private let storage: any SessionStorageProtocol
     private let refresh: (APIClient, String) async throws -> AuthSession
     private var current: AuthSession?
@@ -13,8 +14,10 @@ final class SessionService {
 
     init(
         storage: any SessionStorageProtocol,
+        coverCache: CoverCache = CoverCache(),
         refresh: @escaping (APIClient, String) async throws -> AuthSession
     ) {
+        self.coverCache = coverCache
         self.storage = storage
         self.refresh = refresh
     }
@@ -36,10 +39,12 @@ final class SessionService {
         pending?.cancel()
         pending = nil
         try await storage.save(session)
+        let previous = activeUserID
         loaded = true
         sessionID = UUID()
         current = session
         onChange?(session)
+        if let previous, previous != session.user.id { await coverCache.clear(user: previous) }
     }
 
     func updateUser(_ user: UserMe, sessionID: UUID) async throws {
@@ -64,6 +69,7 @@ final class SessionService {
         sessionID = UUID()
         current = nil
         onChange?(nil)
+        await coverCache.clear(user: session.user.id)
         try await storage.delete()
         return session.refreshToken
     }
@@ -108,6 +114,7 @@ final class SessionService {
             sessionID = UUID()
             current = nil
             onChange?(nil)
+            await coverCache.clear(user: session.user.id)
             try await storage.delete()
             throw APIError.server(status: 401, code: "invalid_refresh_token", message: message)
         }

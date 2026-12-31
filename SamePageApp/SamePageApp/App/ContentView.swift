@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ContentView: View {
+    private let covers: LoadCoverUseCase
     @StateObject private var book: BookViewModel
     @StateObject private var auth: AuthViewModel
     @StateObject private var uploads: LibraryUploadViewModel
@@ -12,6 +13,7 @@ struct ContentView: View {
     @StateObject private var main = MainViewModel()
 
     init(dependencies: AppDependencies) {
+        covers = dependencies.makeCoverLoader()
         _uploads = StateObject(wrappedValue: dependencies.makeLibraryUploadViewModel())
         _folder = StateObject(wrappedValue: dependencies.makeFolderUploadViewModel())
         _recommendation = StateObject(wrappedValue: dependencies.makeRecommendationViewModel())
@@ -24,15 +26,18 @@ struct ContentView: View {
 
     var body: some View {
         MainView(viewModel: main, book: book, auth: auth)
+            .environment(\.coverLoader, covers)
             .environmentObject(uploads)
             .environmentObject(folder)
             .environmentObject(library)
             .environmentObject(friends)
             .environmentObject(other)
             .environmentObject(recommendation)
-            .onChange(of: uploads.addedCount) { library.invalidate() }
+            .onChange(of: uploads.uploadRevision) { library.invalidate() }
             .onChange(of: folder.running) { wasRunning, running in
-                if wasRunning && running == false && (folder.summary?.added ?? 0) > 0 { library.invalidate() }
+                if wasRunning && !running, let summary = folder.summary, summary.added + summary.duplicates > 0 {
+                    library.invalidate()
+                }
             }
             .onChange(of: book.syncCount) { library.invalidate() }
             .onChange(of: auth.session?.user.id) {

@@ -1,6 +1,7 @@
 import Foundation
 
 nonisolated struct LibraryItem: Identifiable, Equatable, Sendable {
+    var cover: BookCover?
     let id: UUID
     let title: String
     let author: String

@@ -20,11 +20,12 @@ final class CurrentBookStorage {
         let id = record.id
         guard let file = try await BookContentFile.read(from: directory, bookID: id),
               record.modelContext != nil else { return nil }
-        let book = await Book.assemble(
+        var book = await Book.assemble(
             id: id, title: record.title, author: record.author, language: record.language,
             chapters: file.chapters, translator: record.translator, publicationYear: record.publicationYear
         )
         guard record.modelContext != nil else { return nil }
+        book.embeddedCover = try? Data(contentsOf: directory.appending(path: "embedded-\(id)"))
         if let hash = record.contentHash {
             guard hash == book.contentHash else { return nil }
         } else {
@@ -79,6 +80,7 @@ final class CurrentBookStorage {
         } else {
             try files.moveItem(at: staged, to: content)
         }
+        let oldIDs = records.map(\.id)
         for record in records { context.delete(record) }
         let imported = CurrentBookRecord(book: book, position: position, status: status)
         if let source {
@@ -100,6 +102,10 @@ final class CurrentBookStorage {
             throw error
         }
         if replacing { try? files.removeItem(at: backup) }
+        for id in oldIDs where id != book.id { removeCovers(id) }
+        if let data = book.embeddedCover {
+            try? data.write(to: directory.appending(path: "embedded-\(book.id)"), options: .atomic)
+        }
         return imported.updatedAt
     }
 
@@ -183,5 +189,29 @@ extension CurrentBookStorage {
             throw error
         }
         if exists { try? files.removeItem(at: backup) }
+        removeCovers(bookID)
+    }
+}
+
+extension CurrentBookStorage {
+    private func removeCovers(_ id: UUID) {
+        for prefix in ["embedded", "cover"] {
+            try? FileManager.default.removeItem(at: directory.appending(path: "\(prefix)-\(id)"))
+        }
+    }
+
+    func saveCover(_ data: Data?, localID: UUID, serverID: UUID) {
+        guard let data, (try? localSource()?.id) == localID else { return }
+        let payload = Data(serverID.uuidString.utf8) + data
+        try? payload.write(to: directory.appending(path: "cover-\(localID)"), options: .atomic)
+    }
+
+    func cover(userID: UUID, serverID: UUID) -> Data? {
+        guard let source = try? localSource(), source.userID == userID,
+              source.serverBookID == serverID else { return nil }
+        let prefix = Data(serverID.uuidString.utf8)
+        guard let bytes = try? Data(contentsOf: directory.appending(path: "cover-\(source.id)")),
+              bytes.starts(with: prefix) else { return nil }
+        return Data(bytes.dropFirst(prefix.count))
     }
 }

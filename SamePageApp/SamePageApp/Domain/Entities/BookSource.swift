@@ -1,6 +1,7 @@
 import Foundation
 
 struct BookSource {
+    var cover: BookCover?
     let id: UUID
     let title: String
     let author: String

@@ -30,7 +30,7 @@ struct OpenLibraryBookUseCase {
         guard session == repository.sessionID else { throw CancellationError() }
         let date = Date()
         let next = BookSource(
-            id: book.id, title: book.title, author: book.author, language: book.language,
+            cover: item.cover, id: book.id, title: book.title, author: book.author, language: book.language,
             userID: user, serverBookID: item.id, status: .reading, progress: progress,
             updatedAt: date, isUntouchedImport: false
         )
@@ -44,7 +44,7 @@ struct OpenLibraryBookUseCase {
             // После сохранения на устройстве сбой PUT исправит следующая сверка.
         }
         let reading = LibraryItem(
-            id: item.id, title: item.title, author: item.author, language: item.language,
+            cover: item.cover, id: item.id, title: item.title, author: item.author, language: item.language,
             status: .reading, progress: progress, updatedAt: date,
             translator: item.translator, publicationYear: item.publicationYear, createdAt: item.createdAt
         )

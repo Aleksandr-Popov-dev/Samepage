@@ -8,7 +8,11 @@ struct SharedBookMenuView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                SheetHeader(title: item.title) { dismiss() }.padding(.bottom, 12)
+                HStack(spacing: 12) {
+                    BookCoverView(id: item.id, cover: item.cover, detail: true)
+                        .frame(width: 64, height: 96).clipShape(.rect(cornerRadius: 8))
+                    SheetHeader(title: item.title) { dismiss() }
+                }.padding(.bottom, 12)
                 Button("Читать", systemImage: "book") { perform(.reading) }
                 Button("Отложенное", systemImage: "bookmark") { perform(.postponed) }
                     .accessibilityIdentifier("postpone-shared")
@@ -18,7 +22,7 @@ struct SharedBookMenuView: View {
             .padding(22)
         }
         .sheetSurface()
-        .presentationDetents([.height(235), .large])
+        .presentationDetents([.height(300), .large])
     }
 }
 

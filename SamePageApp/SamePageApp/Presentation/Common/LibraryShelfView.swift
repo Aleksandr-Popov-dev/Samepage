@@ -54,8 +54,9 @@ struct LibraryShelfView: View {
             LazyVStack(spacing: 12) {
                 ForEach(items) { item in
                     Button { present(item) } label: {
-                        HStack(spacing: 15) {
-                            ReadingRing(progress: item.progress)
+                        HStack(spacing: 12) {
+                            BookCoverView(id: item.id, cover: item.cover)
+                                .frame(width: 74, height: 74).clipShape(Circle())
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(item.title).font(.system(size: 17, weight: .semibold))
                                 if !item.author.isEmpty {
@@ -73,8 +74,9 @@ struct LibraryShelfView: View {
                             }
                             .multilineTextAlignment(.leading)
                             Spacer(minLength: 0)
+                            ReadingRing(progress: item.progress)
                         }
-                        .padding(.vertical, 12).padding(.leading, 13).padding(.trailing, 21)
+                        .padding(.trailing, 12)
                         .background(Theme.panel, in: RoundedRectangle(cornerRadius: 37))
                         .contentShape(Rectangle())
                     }

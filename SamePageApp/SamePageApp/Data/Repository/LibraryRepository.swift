@@ -29,7 +29,19 @@ struct LibraryRepository: LibraryRepositoryProtocol {
                 expectedStatuses: [200, 201], userID: userID
             )
             let response = try await client.send(request, as: BookUploadResponseDTO.self)
-            return try uploadResult(response)
+            let result = try uploadResult(response)
+            let id = response.bookId
+            guard session == sessionID else { throw CancellationError() }
+            if response.cover == nil, response.isPublished == false, let data = book.embeddedCover {
+                if (try? await CoverRepository.upload(data, id: id, user: userID, client: client)) != nil {
+                    storage.saveCover(data, localID: book.id, serverID: id)
+                }
+            } else if response.cover != nil, (try? storage.localSource()?.id) == book.id {
+                let covers = CoverRepository(client: client, sessions: sessions, storage: storage)
+                let data = await covers.load(id: id, thumbnail: false)
+                storage.saveCover(data, localID: book.id, serverID: id)
+            }
+            return result
         }
 
         if let id = found.bookId {
@@ -102,7 +114,7 @@ extension LibraryRepository: BookDownloadRepositoryProtocol {
             throw APIError.invalidResponse
         }
         return BookSource(
-            id: item.bookId, title: item.title, author: item.author, language: item.language,
+            cover: item.cover, id: item.bookId, title: item.title, author: item.author, language: item.language,
             userID: userID, serverBookID: item.bookId, status: .reading, progress: item.progress,
             updatedAt: date, isUntouchedImport: false,
             translator: item.translator, publicationYear: item.publicationYear
@@ -120,10 +132,18 @@ extension LibraryRepository: BookDownloadRepositoryProtocol {
     }
 
     func saveDownload(_ stored: StoredBook, source: BookSource) async throws {
+        var data: Data?
+        if source.cover != nil, let id = source.serverBookID {
+            let covers = CoverRepository(client: client, sessions: sessions, storage: storage)
+            data = await covers.load(id: id, thumbnail: false)
+        }
         _ = try await storage.replace(
             stored.book, position: stored.position, status: stored.status, source: source
         ) {
             guard sessions.activeUserID == source.userID else { throw CancellationError() }
+        }
+        if let id = source.serverBookID {
+            storage.saveCover(data, localID: stored.book.id, serverID: id)
         }
     }
 }
@@ -153,7 +173,7 @@ extension LibraryRepository: LibraryListRepositoryProtocol {
             guard dto.status == status.rawValue, (0...1).contains(dto.progress),
                   let date = try? Date(dto.updatedAt, strategy: .iso8601) else { throw APIError.invalidResponse }
             return LibraryItem(
-                id: dto.bookId, title: dto.title, author: dto.author, language: dto.language,
+                cover: dto.cover, id: dto.bookId, title: dto.title, author: dto.author, language: dto.language,
                 status: status, progress: dto.progress, updatedAt: date,
                 translator: dto.translator, publicationYear: dto.publicationYear,
                 createdAt: dto.createdAt.flatMap { try? Date($0, strategy: .iso8601) }
@@ -175,7 +195,7 @@ extension LibraryRepository: LibraryActionRepositoryProtocol {
         guard dto.status == status.rawValue, (0...1).contains(dto.progress),
               let date = try? Date(dto.updatedAt, strategy: .iso8601) else { throw APIError.invalidResponse }
         return LibraryItem(
-            id: dto.bookId, title: dto.title, author: dto.author, language: dto.language,
+            cover: dto.cover, id: dto.bookId, title: dto.title, author: dto.author, language: dto.language,
             status: status, progress: dto.progress, updatedAt: date,
             translator: dto.translator, publicationYear: dto.publicationYear,
             createdAt: dto.createdAt.flatMap { try? Date($0, strategy: .iso8601) }
@@ -197,7 +217,7 @@ extension LibraryRepository: LibraryActionRepositoryProtocol {
         guard dto.bookId == id, dto.status == status.rawValue, (0...1).contains(dto.progress),
               let date = try? Date(dto.updatedAt, strategy: .iso8601) else { throw APIError.invalidResponse }
         return LibraryItem(
-            id: id, title: dto.title, author: dto.author, language: dto.language,
+            cover: dto.cover, id: id, title: dto.title, author: dto.author, language: dto.language,
             status: status, progress: dto.progress, updatedAt: date,
             translator: dto.translator, publicationYear: dto.publicationYear,
             createdAt: dto.createdAt.flatMap { try? Date($0, strategy: .iso8601) }
