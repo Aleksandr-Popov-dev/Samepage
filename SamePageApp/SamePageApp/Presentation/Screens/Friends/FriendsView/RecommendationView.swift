@@ -30,7 +30,8 @@ struct RecommendationView: View {
                     case .bookFor:
                         Button { importing = true } label: {
                             HStack {
-                                Label("Выбрать файл", systemImage: "folder").labelStyle(BookActionStyle())
+                                Label { Text("Выбрать файл") } icon: { Image("v2Folder").resizable().frame(width: 21, height: 21) }
+                                    .labelStyle(BookActionStyle(choice: true))
                                 if let title = model.fileTitle {
                                     Text(title).foregroundStyle(Theme.peach)
                                     Image(systemName: "checkmark").foregroundStyle(Theme.accent)

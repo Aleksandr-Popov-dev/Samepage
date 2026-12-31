@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct LibraryShelfView: View {
+    @State private var direction: CGFloat = 1
+    @Environment(\.accessibilityReduceMotion) private var reduced
     let selected: LibrarySection
     let sections: [LibraryBookStatus: [LibraryItem]]
     let loading: Bool
@@ -10,6 +12,8 @@ struct LibraryShelfView: View {
     let select: (LibrarySection) -> Void
     let retry: () -> Void
     let present: (LibraryItem) -> Void
+
+    var origin: Binding<CoverOrigin?> = .constant(nil)
 
     private var hasLoaded: Bool { !sections.isEmpty }
     private var items: [LibraryItem] { sections[selected.status] ?? [] }
@@ -21,6 +25,8 @@ struct LibraryShelfView: View {
                     let active = selected == section
                     if section != LibrarySection.allCases.first { Spacer(minLength: 0) }
                     Button {
+                        let order = LibrarySection.allCases
+                        direction = (order.firstIndex(of: section) ?? 0) > (order.firstIndex(of: selected) ?? 0) ? 1 : -1
                         select(section)
                     } label: {
                         HStack(spacing: 4) {
@@ -29,11 +35,11 @@ struct LibraryShelfView: View {
                             Text(String(sections[section.status]?.count ?? 0))
                                 .font(.system(size: 11)).monospacedDigit()
                                 .padding(.vertical, 2).padding(.horizontal, 5)
-                                .background((active ? Theme.accent : Color.white).opacity(0.1),
+                                .background((active ? Theme.accent : Color.white).opacity(active ? 32/255 : 18/255),
                                             in: RoundedRectangle(cornerRadius: 6))
                                 .fixedSize()
                         }
-                        .frame(minHeight: 36).contentShape(Rectangle())
+                        .frame(minHeight: 44).contentShape(Rectangle())
                         .foregroundStyle(active ? Theme.accent : Theme.muted)
                     }
                     .buttonStyle(.plain)
@@ -49,43 +55,19 @@ struct LibraryShelfView: View {
                 StatusMessage(text: error)
                 Button("Повторить") { retry() }.buttonStyle(ActionButtonStyle(primary: false))
             }
-            if hasLoaded && items.isEmpty { Text("Пусто").foregroundStyle(Theme.muted).padding(.vertical, 32) }
-            if let error = actionError { StatusMessage(text: error) }
             LazyVStack(spacing: 12) {
+                if hasLoaded && items.isEmpty { Text("Пусто").foregroundStyle(Theme.muted).padding(.vertical, 48) }
+                if let error = actionError { StatusMessage(text: error) }
                 ForEach(items) { item in
-                    Button { present(item) } label: {
-                        HStack(spacing: 12) {
-                            BookCoverView(id: item.id, cover: item.cover)
-                                .frame(width: 74, height: 74).clipShape(Circle())
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(item.title).font(.system(size: 17, weight: .semibold))
-                                if !item.author.isEmpty {
-                                    Text(item.author).font(.system(size: 14)).foregroundStyle(Theme.muted)
-                                }
-                                if let edition = item.editionLabel {
-                                    Text(edition).font(.footnote).foregroundStyle(Theme.muted)
-                                }
-                                if performing == item.id {
-                                    HStack {
-                                        ProgressView().controlSize(.small)
-                                        Text("Выполняется…").font(.footnote)
-                                    }
-                                }
-                            }
-                            .multilineTextAlignment(.leading)
-                            Spacer(minLength: 0)
-                            ReadingRing(progress: item.progress)
-                        }
-                        .padding(.trailing, 12)
-                        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 37))
-                        .contentShape(Rectangle())
+                    LibraryBookRow(item: item, busy: performing == item.id, hidden: origin.wrappedValue?.id == item.id) { source in
+                        origin.wrappedValue = reduced ? nil : source
+                        present(item)
                     }
-                    .buttonStyle(.plain)
                     .disabled(performing != nil || loading)
                     .id(item.id)
-                    .accessibilityIdentifier("library-" + item.id.uuidString)
                 }
             }
+            .modifier(ScreenEntrance(value: selected, distance: 32 * direction, duration: 0.24))
         }
     }
 }

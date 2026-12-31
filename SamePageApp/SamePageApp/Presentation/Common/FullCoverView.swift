@@ -3,6 +3,11 @@ import SwiftUI
 struct FullCoverView: View {
     @Environment(\.dismiss) private var dismiss
     let image: CGImage
+    var close: (() -> Void)?
+
+    private func finish() {
+        if let close { close() } else { dismiss() }
+    }
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
@@ -11,17 +16,16 @@ struct FullCoverView: View {
                 .resizable().scaledToFit()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.top, 60).padding(.bottom, 64).padding(.horizontal, 22)
-            Button { dismiss() } label: {
-                Image(systemName: "xmark").frame(width: 44, height: 44)
-                    .foregroundStyle(.white).background(.white.opacity(0.15), in: Circle())
+            Button(action: finish) {
+                Image("v2Close").resizable().frame(width: 21, height: 21)
             }
-            .accessibilityLabel("Закрыть обложку")
-            .padding(.top, 12).padding(.trailing, 22)
+            .roundIcon().accessibilityLabel("Закрыть обложку")
+            .padding(.top, 10).padding(.trailing, 22)
         }
         .contentShape(Rectangle())
-        .onTapGesture { dismiss() }
-        .accessibilityAction(.escape) { dismiss() }
-        .presentationBackground(.clear)
+        .onTapGesture { finish() }
+        .accessibilityAction(.escape) { finish() }
+        .accessibilityAddTraits(.isModal)
     }
 }
 

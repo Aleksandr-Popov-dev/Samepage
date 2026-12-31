@@ -6,13 +6,15 @@ struct LibraryView: View {
     @EnvironmentObject private var reader: BookViewModel
     @EnvironmentObject private var main: MainViewModel
 
+    @State private var origin: CoverOrigin?
+
     var body: some View {
         LibraryShelfView(
             selected: library.section, sections: library.sections, loading: library.loading,
             error: library.error, actionError: library.actionError, performing: library.performing,
-            select: library.select, retry: library.invalidate, present: library.present
+            select: library.select, retry: library.invalidate, present: library.present, origin: $origin
         )
-        .fullScreenCover(item: Binding(get: { library.menu }, set: library.present)) { item in
+        .bookPresentation(item: Binding(get: { library.menu }, set: library.present), origin: $origin) { item in
             LibraryMenuView(item: item) { status in
                 Task { await library.perform(status, reader: reader, main: main) }
             }

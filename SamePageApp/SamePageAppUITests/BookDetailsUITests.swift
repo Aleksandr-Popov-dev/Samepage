@@ -138,7 +138,8 @@ final class BookDetailsUITests: XCTestCase {
         try start()
         tap("Отложенное")
         tap("library-" + (try XCTUnwrap(env["DETAILS_COVER"])))
-        progress("25%")
+        let expected = env["DETAILS_COVER_PROGRESS"] ?? "25%"
+        progress(expected)
         let expand = app.buttons["Посмотреть обложку"]
         XCTAssertTrue(expand.waitForExistence(timeout: 10))
         let position = app.staticTexts["details-progress"].frame
@@ -155,7 +156,7 @@ final class BookDetailsUITests: XCTestCase {
                 app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             }
             XCTAssertTrue(close.waitForNonExistence(timeout: 6))
-            progress("25%")
+            progress(expected)
             XCTAssertEqual(app.staticTexts["details-progress"].frame, position)
             XCTAssertFalse(app.buttons["mark-postponed"].exists)
         }

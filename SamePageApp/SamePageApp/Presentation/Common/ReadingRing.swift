@@ -6,7 +6,8 @@ struct ReadingRing: View {
     var body: some View {
         let complete = progress == 1
         ZStack {
-            Circle().stroke(Color.white.opacity(0.09), lineWidth: 3)
+            Circle().fill(Color(white: 9/255))
+            Circle().stroke(Color.white.opacity(21/255), lineWidth: 3)
             if let progress {
                 Circle().trim(from: 0, to: progress)
                     .stroke(complete ? Theme.success : Theme.accent, lineWidth: 3)
@@ -19,6 +20,9 @@ struct ReadingRing: View {
         }
         .font(.system(size: 12, weight: .semibold)).monospacedDigit()
         .frame(width: 47, height: 47).padding(1.5)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Прогресс чтения")
+        .accessibilityValue(progress.map { "\(Int(($0 * 100).rounded()))%" } ?? "—")
     }
 }
 

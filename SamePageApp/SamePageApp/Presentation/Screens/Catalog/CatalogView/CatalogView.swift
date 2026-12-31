@@ -53,7 +53,7 @@ struct CatalogView: View {
         .padding(.top, 16).frame(maxWidth: 600)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(AccountBackground())
-        .fullScreenCover(item: Binding(get: { model.selection }, set: model.select)) { _ in
+        .bookPresentation(item: Binding(get: { model.selection }, set: model.select)) { _ in
             CatalogBookView(model: model, perform: perform)
         }
         .onChange(of: active) { focused = false }

@@ -7,13 +7,17 @@ struct CatalogBookView: View {
     var body: some View {
         if let item = model.selection {
             BookDetailsView(book: BookDetails(item), back: { model.select(nil) }) {
-                Button("Читать", systemImage: "book") { perform(item, true) }
-                    .buttonStyle(ActionButtonStyle(wide: true))
+                Button { perform(item, true) } label: {
+                    Label { Text("Читать") } icon: { Image("v2Book").resizable().frame(width: 21, height: 21) }
+                }
+                .labelStyle(BookActionStyle(primary: true))
                 if item.libraryItem == nil {
-                    Button("В отложенное", systemImage: "bookmark") { perform(item, false) }
-                        .buttonStyle(.bordered)
+                    Button { perform(item, false) } label: {
+                        Label { Text("В отложенное") } icon: { Image("v2Bookmark").resizable().frame(width: 21, height: 21) }
+                    }
                 } else {
-                    Label("В библиотеке", systemImage: "checkmark")
+                    Label { Text("В библиотеке") } icon: { Image("v2Check").resizable().frame(width: 21, height: 21) }
+                        .opacity(0.55).accessibilityAddTraits(.isStaticText)
                 }
                 if model.busy { ProgressView("Выполняется…") }
                 if let error = model.actionError {

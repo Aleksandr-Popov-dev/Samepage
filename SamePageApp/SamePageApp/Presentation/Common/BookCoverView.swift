@@ -13,9 +13,11 @@ struct BookCoverView: View {
     let cover: BookCover?
     let detail: Bool
     let jacket: Bool
+    let circle: Bool
 
-    init(id: UUID, cover: BookCover?, detail: Bool = false, jacket: Bool = false,
+    init(id: UUID, cover: BookCover?, detail: Bool = false, jacket: Bool = false, circle: Bool = false,
          model: CoverViewModel? = nil) {
+        self.circle = circle
         self.jacket = jacket
         self.id = id
         self.cover = cover
@@ -58,7 +60,7 @@ struct BookCoverView: View {
                         let scale = max(size.width / CGFloat(image.width), size.height / CGFloat(image.height))
                         let width = CGFloat(image.width) * scale * (jacket ? 1.32 : 1)
                         let height = CGFloat(image.height) * scale * (jacket ? 1.32 : 1)
-                        let y = (size.height - height) * (jacket ? 0 : 0.5)
+                        let y = (size.height - height) * (jacket ? 0 : circle ? 0.25 : 0.5)
                         let bounds = CGRect(x: (size.width - width) / 2, y: y, width: width, height: height)
                         context.draw(Image(decorative: image, scale: 1), in: bounds)
                     }

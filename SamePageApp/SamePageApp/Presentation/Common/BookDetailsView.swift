@@ -17,61 +17,59 @@ struct BookDetailsView<Actions: View>: View {
         _cover = StateObject(wrappedValue: cover ?? CoverViewModel())
     }
 
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.coverOrigin) private var source
+    @State private var revealed = false
+    @State private var backgroundExpanded = false
+
     var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                HStack {
-                    Button("Назад", systemImage: "chevron.left", action: back).roundIcon()
-                    Spacer()
-                    if let image = cover.image {
-                        Button("Посмотреть обложку", systemImage: "arrow.up.left.and.arrow.down.right") {
-                            expanded = true
-                        }
-                        .roundIcon()
-                        .accessibilityFocused($coverFocused)
-                        .fullScreenCover(isPresented: $expanded, onDismiss: { coverFocused = true }) {
-                            FullCoverView(image: image)
-                        }
-                    } else if cover.loading {
-                        ProgressView().accessibilityLabel("Загрузка…")
+        let origin = source?.id == book.id && !reduced ? source : nil
+        ZStack {
+            BookBackdrop(image: cover.image, origin: origin, expanded: backgroundExpanded || origin == nil)
+            ScrollView {
+                VStack(spacing: 0) {
+                    toolbar.padding(.bottom, 54)
+                    Text(book.title).font(.system(size: 37, weight: .bold)).tracking(-1.15)
+                        .multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
+                    if !book.subtitle.isEmpty {
+                        Text(book.subtitle).font(.system(size: 21, weight: .medium))
+                            .foregroundStyle(.white.opacity(218/255)).multilineTextAlignment(.center)
+                            .padding(.top, 12)
+                    }
+                    progress.padding(.horizontal, 6).padding(.top, 42).padding(.bottom, 38)
+                    VStack(spacing: 12) { actions() }
+                        .buttonStyle(DetailButtonStyle()).labelStyle(BookActionStyle())
+                    if let source = book.source {
+                        Link(source.absoluteString, destination: source).font(.footnote).padding(.top, 22)
+                    }
+                    if let text = book.attribution, !text.isEmpty {
+                        Text(text).font(.footnote).foregroundStyle(Theme.muted).padding(.top, 12)
                     }
                 }
-                .padding(.bottom, 40)
-                Text(book.title).font(.largeTitle.bold()).multilineTextAlignment(.center)
-                if !book.subtitle.isEmpty {
-                    Text(book.subtitle).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-                }
-                HStack {
-                    Text("Прогресс чтения")
-                    Spacer()
-                    Text("\(book.percent)%").monospacedDigit().accessibilityIdentifier("details-progress")
-                }
-                ProgressView(value: book.progress).accessibilityHidden(true)
-                actions()
-                if let source = book.source { Link(source.absoluteString, destination: source) }
-                if let text = book.attribution, !text.isEmpty { Text(text).font(.footnote) }
+                .padding(.horizontal, 22).padding(.top, 10).padding(.bottom, 40)
+                .frame(maxWidth: 600).frame(maxWidth: .infinity)
             }
-            .padding(22)
+            .scrollIndicators(.hidden)
+            .opacity(revealed || reduced ? 1 : 0)
+            .offset(y: revealed || reduced ? 0 : origin == nil ? 26 : 14)
+            .accessibilityHidden(expanded)
+            if expanded, let image = cover.image {
+                FullCoverView(image: image) {
+                    withAnimation(reduced ? nil : .easeIn(duration: 0.19)) { expanded = false }
+                    coverFocused = true
+                }
+                .transition(reduced ? .identity : .opacity.combined(with: .scale(scale: 0.94)))
+            }
         }
-        .background {
-            Color.black.overlay {
-                if let image = cover.image {
-                    Image(decorative: image, scale: 1)
-                        .resizable().scaledToFill().padding(-36)
-                        .blur(radius: 22).saturation(1.3).opacity(0.58)
-                        .overlay {
-                            LinearGradient(
-                                stops: [
-                                    .init(color: .clear, location: 0),
-                                    .init(color: .black.opacity(0.2), location: 0.29),
-                                    .init(color: .black.opacity(0.6), location: 0.65),
-                                    .init(color: .black.opacity(0.867), location: 1)
-                                ], startPoint: .top, endPoint: .bottom
-                            )
-                        }
-                }
+        .presentationBackground(.clear)
+        .onAppear {
+            withAnimation(reduced ? nil : .timingCurve(0.36, 0, 0.14, 1, duration: 0.58)) {
+                backgroundExpanded = true
             }
-            .clipped().ignoresSafeArea()
+            let animation = origin == nil
+                ? Animation.timingCurve(0.2, 0.72, 0.24, 1, duration: 0.32)
+                : Animation.easeOut(duration: 0.36).delay(0.22)
+            withAnimation(reduced ? nil : animation) { revealed = true }
         }
         .task(id: book.id) {
             if let loader, cover.image == nil {
@@ -82,7 +80,50 @@ struct BookDetailsView<Actions: View>: View {
         .tint(Theme.accent)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
-        .accessibilityAction(.escape, back)
+        .accessibilityAction(.escape) {
+            if expanded { expanded = false; coverFocused = true } else { back() }
+        }
+    }
+
+    private var toolbar: some View {
+        HStack {
+            Button(action: back) {
+                Image("v2Next").resizable().frame(width: 21, height: 21).rotationEffect(.degrees(180))
+            }
+            .roundIcon().accessibilityLabel("Назад")
+            Spacer()
+            if cover.image != nil {
+                Button {
+                    withAnimation(reduced ? nil : .easeOut(duration: 0.3)) { expanded = true }
+                } label: {
+                    Image("v2ExpandCover").resizable().frame(width: 21, height: 21)
+                }
+                .roundIcon().accessibilityLabel("Посмотреть обложку").accessibilityFocused($coverFocused)
+            } else if cover.loading {
+                ProgressView().accessibilityLabel("Загрузка…")
+            }
+        }
+    }
+
+    private var progress: some View {
+        let finished = book.progress >= 1
+        return VStack(spacing: 10) {
+            HStack {
+                Text("Прогресс чтения").font(.system(size: 15, weight: .medium))
+                Spacer()
+                Text("\(book.percent)%").font(.system(size: 18, weight: .bold)).monospacedDigit()
+                    .foregroundStyle(finished ? Theme.success : Theme.text)
+                    .accessibilityIdentifier("details-progress")
+            }
+            GeometryReader { proxy in
+                Capsule().fill(.white.opacity(50/255))
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(finished ? Theme.success : Theme.accent)
+                            .frame(width: proxy.size.width * book.progress)
+                    }
+            }
+            .frame(height: 7).accessibilityHidden(true)
+        }
     }
 }
 

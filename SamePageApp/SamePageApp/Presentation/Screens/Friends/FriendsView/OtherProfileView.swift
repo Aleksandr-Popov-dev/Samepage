@@ -10,6 +10,8 @@ struct OtherProfileView: View {
     let viewer: UUID
     let target: UUID
 
+    @State private var origin: CoverOrigin?
+
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             if let profile = model.profile, profile.id == target {
@@ -34,7 +36,7 @@ struct OtherProfileView: View {
                     loading: model.loading, error: model.error, actionError: model.actionError, performing: model.performing,
                     select: { navigation.select($0, for: .person(target)) },
                     retry: { Task { await refresh() } },
-                    present: model.present
+                    present: model.present, origin: $origin
                 )
             } else if let error = model.error {
                 StatusMessage(text: error)
@@ -43,7 +45,7 @@ struct OtherProfileView: View {
                 ProgressView("Загрузка…")
             }
         }
-        .fullScreenCover(item: Binding(get: { model.menu }, set: model.present)) { item in
+        .bookPresentation(item: Binding(get: { model.menu }, set: model.present), origin: $origin) { item in
             SharedBookMenuView(item: item) { status in
                 Task { await model.take(status, reader: reader, main: main, library: library) }
             }

@@ -9,23 +9,30 @@ struct LibraryMenuView: View {
 
     var body: some View {
         BookDetailsView(book: BookDetails(item), back: { dismiss() }) {
-            Button("Читать", systemImage: "book") { perform(.status(.reading)) }
-            Button("Порекомендовать", systemImage: "paperplane") { recommending = true }
+            Button { perform(.status(.reading)) } label: {
+                Label { Text("Читать") } icon: { Image("v2Book").resizable().frame(width: 21, height: 21) }
+            }
+            .labelStyle(BookActionStyle(primary: true))
+            Button { recommending = true } label: {
+                Label { Text("Порекомендовать") } icon: { Image("v2Send").resizable().frame(width: 21, height: 21) }
+            }
             if item.status != .finished {
-                Button("Прочитано", systemImage: "checkmark.circle") { perform(.status(.finished)) }
-                    .accessibilityIdentifier("mark-finished")
+                Button { perform(.status(.finished)) } label: {
+                    Label { Text("Прочитано") } icon: { Image("v2Success").resizable().frame(width: 21, height: 21) }
+                }
+                .accessibilityIdentifier("mark-finished")
             }
             if item.status != .postponed {
-                Button("В отложенное", systemImage: "clock") { perform(.status(.postponed)) }
-                    .accessibilityIdentifier("mark-postponed")
+                Button { perform(.status(.postponed)) } label: {
+                    Label { Text("В отложенное") } icon: { Image("v2Later").resizable().frame(width: 21, height: 21) }
+                }
+                .accessibilityIdentifier("mark-postponed")
             }
-            Button("Удалить", systemImage: "trash", role: .destructive) {
-                confirmsRemoval = true
+            Button(role: .destructive) { confirmsRemoval = true } label: {
+                Label { Text("Удалить") } icon: { Image("v2Trash").resizable().frame(width: 21, height: 21) }
             }
             .labelStyle(BookActionStyle(destructive: true))
         }
-        .labelStyle(BookActionStyle())
-        .buttonStyle(.plain)
         .sheet(isPresented: $recommending) {
             RecommendationView(choice: .friendFor(item)) { recommending = false }
                 .presentationDetents([.fraction(0.83)])
