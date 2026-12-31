@@ -47,7 +47,11 @@ extension MainView {
         model.select(tab)
         let reader = book.makeViewModel()
         if panel, let page = reader.pagination?.currentPage {
-            reader.tapPage(at: page.style.size.width / 2)
+            let point = CGPoint(x: page.style.size.width / 2, y: 100)
+            for time in [0.0, 0.2] {
+                reader.beginTouch(point, time: time)
+                reader.endTouch(point, time: time + 0.05)
+            }
         }
         return MainView(viewModel: model, book: reader, auth: auth.makeViewModel())
             .environmentObject(AppDependencies().makeCatalogViewModel())

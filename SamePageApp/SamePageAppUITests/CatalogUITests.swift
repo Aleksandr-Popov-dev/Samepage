@@ -16,7 +16,7 @@ final class CatalogUITests: XCTestCase {
             button.tap()
         }
         if !app.buttons["Каталог"].waitForExistence(timeout: 4) {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).doubleTap()
         }
         tap("Каталог")
         let user = app.textFields["Email или username"]

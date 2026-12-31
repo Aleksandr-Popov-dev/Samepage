@@ -14,7 +14,7 @@ final class TabNavigationUITests: XCTestCase {
         let reading = counter.waitForExistence(timeout: 3)
         let page = reading ? counter.label : nil
         let frame = reading ? counter.frame : nil
-        if reading { middle.tap() }
+        if reading { middle.doubleTap() }
         tap("Каталог")
         XCTAssertTrue(app.buttons["Каталог"].isSelected)
         if app.buttons["Войти"].waitForExistence(timeout: 2) == false {

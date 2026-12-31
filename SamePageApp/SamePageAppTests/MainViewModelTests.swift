@@ -13,6 +13,8 @@ struct MainViewModelTests {
         let layout = try #require(book.pagination)
         #expect(main.showsPanel(for: book) == false)
         book.tapPage(at: layout.currentPage.style.size.width / 2)
+        #expect(main.showsPanel(for: book) == false)
+        book.tapPage(at: layout.currentPage.style.size.width / 2)
         #expect(main.showsPanel(for: book))
         for tab in [MainTab.catalog, .friends, .profile, .book] {
             main.select(tab)

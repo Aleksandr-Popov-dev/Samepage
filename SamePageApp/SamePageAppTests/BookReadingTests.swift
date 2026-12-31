@@ -122,9 +122,9 @@ struct BookReadingTests {
         let url = try EpubFixture().write()
         defer { try? FileManager.default.removeItem(at: url) }
         await model.openFile(url)
-        for x: CGFloat in [0, 134, 200, 267] { model.tapPage(at: x) }
+        for x: CGFloat in [0, 134, 200, 268] { model.tapPage(at: x) }
         #expect(model.pagination?.position.currentPage == 0)
-        model.tapPage(at: 268)
+        model.tapPage(at: 269)
         guard case .reading(_, let counter) = model.state else {
             Issue.record("Нет страницы после перелистывания")
             return

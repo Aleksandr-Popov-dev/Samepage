@@ -38,6 +38,7 @@ final class BookViewModel: ObservableObject {
     private let savePosition: SaveReadingPositionUseCase
     private let uploadBook: UploadCurrentBookUseCase
     private let connectivity: ObserveConnectivityUseCase?
+    private var gesture = ReaderGesture()
     private var syncAfterLayout = false
     private var syncPending = false
     private(set) var delayTask: Task<Void, Never>?
@@ -88,18 +89,27 @@ final class BookViewModel: ObservableObject {
         errorMessage = nil
     }
 
-    func tapPage(at x: CGFloat) {
-        guard case .reading(let page, _) = state, var layout = pagination else { return }
-        let width = page.style.size.width
-        guard (0...width).contains(x) else { return }
-        if x < width / 3 {
-            layout.turnPage(forward: false)
-        } else if x >= 2 * width / 3 {
-            layout.turnPage(forward: true)
-        } else {
+    func beginTouch(_ point: CGPoint, time: TimeInterval) {
+        gesture.begin(point, time: time)
+    }
+
+    func moveTouch(_ point: CGPoint) {
+        gesture.move(point)
+    }
+
+    func cancelTouch() {
+        gesture.cancel()
+    }
+
+    func endTouch(_ point: CGPoint, time: TimeInterval) {
+        guard case .reading(let page, _) = state, var layout = pagination,
+              let action = gesture.end(point, time: time, width: page.style.size.width, compact: isPanelVisible)
+        else { return }
+        if action == .panel {
             isPanelVisible.toggle()
             return
         }
+        layout.turnPage(forward: action == .next)
         guard layout.position != pagination?.position else { return }
         guard let status else { return }
         let nextStatus: BookStatus = layout.isLastPage ? .finished : status

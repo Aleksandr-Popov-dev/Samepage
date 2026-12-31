@@ -3,6 +3,10 @@ import UniformTypeIdentifiers
 
 struct BookView: View {
     @ObservedObject var viewModel: BookViewModel
+    @Environment(\.scenePhase) private var phase
+    @GestureState private var tracking = false
+    @State private var finger: SpatialEventCollection.Event.ID?
+    @State private var interrupted = false
     @State private var showsImporter = false
 
     var body: some View {
@@ -76,10 +80,51 @@ struct BookView: View {
                         .frame(height: page.style.footerHeight)
                 }
                 .contentShape(Rectangle())
-                .onTapGesture { location in
-                    viewModel.tapPage(at: location.x)
+                .gesture(SpatialEventGesture()
+                    .updating($tracking) { _, active, _ in active = true }
+                    .onChanged(process)
+                    .onEnded { events in
+                        process(events)
+                        resetTouch()
+                    })
+                .onChange(of: tracking) { _, active in
+                    if active == false, finger != nil || interrupted { interruptTouch(); resetTouch() }
                 }
+                .onChange(of: phase) { _, _ in interruptTouch() }
+                .onDisappear { interruptTouch(); resetTouch() }
         }
+    }
+
+    private func process(_ events: SpatialEventCollection) {
+        guard phase == .active, events.count == 1, let event = events.first,
+              interrupted == false, finger == nil || finger == event.id else {
+            interruptTouch()
+            return
+        }
+        switch event.phase {
+        case .active:
+            if finger == nil {
+                finger = event.id
+                viewModel.beginTouch(event.location, time: event.timestamp)
+            } else {
+                viewModel.moveTouch(event.location)
+            }
+        case .ended:
+            if finger != nil { viewModel.endTouch(event.location, time: event.timestamp) }
+            finger = nil
+        default:
+            interruptTouch()
+        }
+    }
+
+    private func interruptTouch() {
+        interrupted = finger != nil || interrupted
+        viewModel.cancelTouch()
+    }
+
+    private func resetTouch() {
+        finger = nil
+        interrupted = false
     }
 
     private func chooseButton(_ title: String) -> some View {
