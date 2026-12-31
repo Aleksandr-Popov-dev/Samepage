@@ -2,18 +2,22 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from app.domain.book_status import BookStatus
-from app.domain.dedup import make_dedup_key
 from app.domain.errors import (
-    DomainError, ErrorCode, LibraryBookNotFound, RecommendationForbidden,
+    DomainError,
+    ErrorCode,
+    LibraryBookNotFound,
+    RecommendationForbidden,
 )
-from app.models import Book, BookContent, Recommendation, User, UserBook
+from app.models import Book, Recommendation, User, UserBook
 from app.repositories.friends import FriendsRepository
 from app.repositories.library import LibraryRepository
 from app.repositories.recommendations import RecommendationRepository
 from app.schemas.common import Page
-from app.schemas.library import BookSummary
 from app.schemas.recommendations import (
-    FileSource, LibrarySource, RecommendationInfo, RecommendationResult,
+    FileSource,
+    LibrarySource,
+    RecommendationInfo,
+    RecommendationResult,
 )
 from app.services.auth import AuthService
 from app.services.library import LibraryService
@@ -32,9 +36,7 @@ class RecommendationService:
         return RecommendationInfo(
             id=row.id, sender=self.auth.public_profile(sender),
             receiver=self.auth.public_profile(receiver),
-            book=BookSummary(
-                book_id=book.id, title=book.title, author=book.author, language=book.language
-            ),
+            book=LibraryService.summary(book),
             status=row.status, created_at=row.created_at, responded_at=row.responded_at,
         )
 
@@ -52,20 +54,11 @@ class RecommendationService:
                 source = await self.library.entry_for_update(sender.id, body.book_id)
                 if source is None:
                     raise LibraryBookNotFound()
-                book = source[0]
+                book, entry = source
+                key = entry.dedup_key
             else:
-                model = body.book
-                book = await self.library.insert_book(
-                    model.id, model.title, model.author, model.language,
-                    len(model.chapters), sender.id,
-                )
-                if book is None:
-                    raise DomainError(ErrorCode.BOOK_ID_CONFLICT)
-                await self.repo.add_content(BookContent(
-                    book_id=book.id, format_version=model.format_version,
-                    chapters=[chapter.model_dump() for chapter in model.chapters],
-                ))
-            row = await self.repo.insert_pending(sender.id, receiver.id, book.id)
+                book, key, _ = await LibraryService(self.library).resolve(sender.id, body.book)
+            row = await self.repo.insert_pending(sender.id, receiver.id, book.id, key)
             if row is None:
                 raise DomainError(ErrorCode.RECOMMENDATION_ALREADY_PENDING)
             return self.info(row, sender, receiver, book)
@@ -103,7 +96,7 @@ class RecommendationService:
     ) -> RecommendationResult:
         async with self.repo.session.begin():
             row, sender, book = await self._pending(receiver, recommendation)
-            key = make_dedup_key(book.title, book.author)
+            key = row.dedup_key
             existing = await self.library.find_entry(receiver.id, book.id, key)
             row.status = status.value
             row.responded_at = datetime.now(UTC)
@@ -114,7 +107,7 @@ class RecommendationService:
                     progress=0.0, dedup_key=key, source_recommendation_id=row.id,
                     updated_at=row.responded_at,
                 )
-                await self.library.save(entry, None)
+                await self.library.save(entry)
             else:
                 own, entry = existing
                 if status == BookStatus.READING:

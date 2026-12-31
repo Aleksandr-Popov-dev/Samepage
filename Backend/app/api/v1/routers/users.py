@@ -10,7 +10,12 @@ from app.domain.avatar import MAX_AVATAR_BYTES
 from app.schemas.auth import UpdateProfile, UserMe
 from app.schemas.common import ErrorResponse, Page
 from app.schemas.friends import SearchQuery, UserProfile
-from app.schemas.library import AddFromLibrary, LibraryItem, LibraryQuery
+from app.schemas.library import (
+    AddFromLibrary,
+    LibraryItem,
+    LibraryQuery,
+    OtherLibraryItem,
+)
 
 router = APIRouter(
     prefix="/users", tags=["users"], responses={401: {"model": ErrorResponse}}
@@ -54,7 +59,7 @@ async def other_profile(
 async def other_library(
     user_id: UUID, user: CurrentUser, library: Library,
     query: Annotated[LibraryQuery, Query()],
-) -> Page[LibraryItem]:
+) -> Page[OtherLibraryItem]:
     return await library.list_entries(user_id, query, viewer=user.id)
 
 

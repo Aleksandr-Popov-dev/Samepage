@@ -4,7 +4,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Book, BookContent, Recommendation, User
+from app.models import Book, Recommendation, User
 from app.repositories.pagination import page_query
 
 
@@ -12,16 +12,12 @@ class RecommendationRepository:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
-    async def add_content(self, content: BookContent) -> None:
-        self.session.add(content)
-        await self.session.flush()
-
     async def insert_pending(
-        self, sender: UUID, receiver: UUID, book: UUID
+        self, sender: UUID, receiver: UUID, book: UUID, key: str
     ) -> Recommendation | None:
         return await self.session.scalar(
             insert(Recommendation)
-            .values(sender_id=sender, receiver_id=receiver, book_id=book, status="pending")
+            .values(sender_id=sender, receiver_id=receiver, book_id=book, dedup_key=key, status="pending")
             .on_conflict_do_nothing()
             .returning(Recommendation)
         )

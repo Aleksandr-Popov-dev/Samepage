@@ -15,7 +15,7 @@ from sqlalchemy import delete, select
 from app.core.config import Settings
 from app.core.security import create_access_token
 from app.main import create_app
-from app.models import Book, BookContent, Recommendation, User, UserBook
+from app.models import Book, BookContent, CatalogBook, Recommendation, User, UserBook
 from app.repositories.library import LibraryRepository
 
 URL = "/api/v1/me/library"
@@ -65,7 +65,13 @@ async def users(app: FastAPI) -> AsyncIterator[tuple[UUID, UUID]]:
         await session.execute(
             delete(Recommendation).where(Recommendation.sender_id.in_(ids))
         )
+        await session.execute(delete(CatalogBook).where(CatalogBook.book_id.in_(
+            select(Book.id).where(Book.uploaded_by.in_(ids))
+        )))
         await session.execute(delete(Book).where(Book.uploaded_by.in_(ids)))
+        await session.execute(delete(BookContent).where(
+            ~select(Book.id).where(Book.content_id == BookContent.id).exists()
+        ))
         await session.execute(delete(User).where(User.id.in_(ids)))
 
 
@@ -101,7 +107,10 @@ async def test_add_and_repeat(
     )
     assert response.status_code == 201
     result = response.json()
+    assert result["created_at"]
     assert result == {
+        "created_at": result["created_at"], "translator": None, "publication_year": None,
+        "is_published": False, "cover": None, "source_url": None, "attribution": None,
         "book_id": body["id"],
         "title": body["title"],
         "author": body["author"],
@@ -112,11 +121,11 @@ async def test_add_and_repeat(
         "updated_at": "2026-01-02T00:00:00Z",
     }
     for changed in [
-        {"title": "Подмена"},
+        {},
         {"id": str(uuid4()), "title": " ВОЙНА И МИР ", "author": " толстой "},
     ]:
         repeat = await client.post(
-            URL, json={**body, **changed, "chapters": [], "status": "finished"}
+            URL, json={**body, **changed, "status": "finished"}
         )
         assert repeat.status_code == 200 and repeat.json() == {
             **result,
@@ -127,7 +136,7 @@ async def test_add_and_repeat(
             await session.scalars(select(Book).where(Book.uploaded_by == users[0]))
         ).one()
         assert book.chapter_count == 1
-        content = await session.get(BookContent, book.id)
+        content = await session.get(BookContent, book.content_id)
         assert content.format_version == 1 and content.chapters == body["chapters"]
 
 
@@ -146,6 +155,7 @@ async def test_uuid_access(
         async with app.state.session_factory.begin() as session:
             session.add(
                 Recommendation(
+                    dedup_key="a" * 64,
                     sender_id=users[0],
                     receiver_id=users[1],
                     book_id=book_id,
@@ -157,21 +167,8 @@ async def test_uuid_access(
         headers=headers(app, users[1]),
         json={**body, "title": "Другая", "chapters": [], "status": "finished"},
     )
-    if status in (None, "rejected"):
-        assert result.status_code == 409
-        assert result.json()["error"] == {
-            "code": "book_id_conflict",
-            "message": "Книга с таким идентификатором уже существует",
-        }
-        return
-    assert result.status_code == 201
-    assert result.json()["title"] == body["title"] and result.json()["progress"] == 1
-    async with app.state.session_factory() as session:
-        assert (await session.get(BookContent, book_id)).chapters == body["chapters"]
-        entry = (
-            await session.scalars(select(UserBook).where(UserBook.user_id == users[1]))
-        ).one()
-        assert entry.book_id == book_id and entry.dedup_key == "война и мир\x1fтолстой"
+    assert result.status_code == 409
+    assert result.json()["error"]["code"] == "book_id_conflict"
 
 
 @pytest.mark.parametrize("same_id", [True, False])
@@ -206,9 +203,9 @@ async def test_rollback(
     save = LibraryRepository.save
 
     async def fail(
-        repo: LibraryRepository, entry: UserBook, content: BookContent | None
+        repo: LibraryRepository, entry: UserBook
     ) -> None:
-        await save(repo, entry, content)
+        await save(repo, entry)
         raise RuntimeError("Текст главы")
 
     with patch.object(LibraryRepository, "save", fail):
@@ -366,7 +363,7 @@ async def test_content_for_personal_entry(
     assert result.json() == {
         "book_id": body["id"],
         "format_version": 2,
-        "chapters": chapters,
+        "chapters": [dict(c, id=i) for i, c in enumerate(chapters, 1)],
     }
     assert "Текст первой главы" not in caplog.text
 
@@ -390,6 +387,7 @@ async def test_content_recommendation_access(
     async with app.state.session_factory.begin() as session:
         session.add(
             Recommendation(
+                dedup_key="a" * 64,
                 sender_id=users[0],
                 receiver_id=users[1],
                 book_id=UUID(str(body["id"])),
@@ -397,16 +395,9 @@ async def test_content_recommendation_access(
             )
         )
     result = await client.get(path, headers=recipient)
-    if status == "rejected":
-        assert result.status_code == 404 and result.json() == missing.json()
-        assert (await client.get(path)).status_code == 200
-    else:
-        assert (
-            result.status_code == 200 and result.json()["chapters"] == body["chapters"]
-        )
-        assert (
-            await client.get(f"{URL}/current", headers=recipient)
-        ).status_code == 404
+    assert result.status_code == 404 and result.json() == missing.json()
+    assert (await client.get(path)).status_code == 200
+    assert (await client.get(f"{URL}/current", headers=recipient)).status_code == 404
 
 
 async def test_sender_without_library_entry_has_no_access(
@@ -418,6 +409,7 @@ async def test_sender_without_library_entry_has_no_access(
     async with app.state.session_factory.begin() as session:
         session.add(
             Recommendation(
+                dedup_key="a" * 64,
                 sender_id=users[0],
                 receiver_id=users[1],
                 book_id=book_id,
@@ -515,6 +507,8 @@ async def test_list_by_status(
                 assert set(item) == {
                     "book_id", "title", "author", "language",
                     "status", "progress", "updated_at",
+                    "created_at", "translator", "publication_year", "is_published",
+                    "cover", "source_url", "attribution",
                 }
                 assert item["status"] == status
 
@@ -551,11 +545,14 @@ async def test_delete_and_recommendations(
     app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient, status: str | None
 ) -> None:
     book = UUID((await client.post(URL, json=payload())).json()["book_id"])
+    async with app.state.session_factory() as session:
+        cid = (await session.get(Book, book)).content_id
     path = f"{URL}/{book}"
     assert (await client.delete(path, headers=headers(app, users[1]))).status_code == 404
     if status:
         async with app.state.session_factory.begin() as session:
             session.add(Recommendation(
+                dedup_key="a" * 64,
                 sender_id=users[0], receiver_id=users[1], book_id=book, status=status,
                 responded_at=None if status == "pending" else datetime.now(UTC),
             ))
@@ -565,7 +562,7 @@ async def test_delete_and_recommendations(
     assert repeat.status_code == 404 and repeat.json()["error"]["code"] == "book_not_found"
     async with app.state.session_factory() as session:
         assert (await session.get(Book, book) is not None) == bool(status)
-        assert (await session.get(BookContent, book) is not None) == bool(status)
+        assert (await session.get(BookContent, cid) is not None) == bool(status)
         assert await session.scalar(select(UserBook).where(UserBook.book_id == book)) is None
 
 
@@ -573,6 +570,8 @@ async def test_delete_while_another_owner_adds(
     app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient
 ) -> None:
     book = UUID((await client.post(URL, json=payload())).json()["book_id"])
+    async with app.state.session_factory() as session:
+        cid = (await session.get(Book, book)).content_id
     started = asyncio.Event()
     cleanup = LibraryRepository.delete_unreferenced
 
@@ -590,14 +589,14 @@ async def test_delete_while_another_owner_adds(
             await asyncio.wait_for(started.wait(), timeout=5)
         assert (await asyncio.wait_for(deletion, timeout=5)).status_code == 204
     async with app.state.session_factory() as session:
-        assert await session.get(BookContent, book) is not None
+        assert await session.get(BookContent, cid) is not None
         assert await session.scalar(
             select(UserBook.user_id).where(UserBook.book_id == book)
         ) == users[1]
     result = await client.delete(f"{URL}/{book}", headers=headers(app, users[1]))
     assert result.status_code == 204
     async with app.state.session_factory() as session:
-        assert await session.get(BookContent, book) is None
+        assert await session.get(BookContent, cid) is None
 
 
 async def test_public_profile_and_shelves(
@@ -650,6 +649,13 @@ async def test_take_shared_book(
         assert result.status_code == 404
     assert (await client.post(path, json={"status": "finished"})).status_code == 422
     assert (await client.get(content)).status_code == 404
+    assert (await client.post(path, json=read)).status_code == 404
+    async with app.state.session_factory.begin() as session:
+        entry = await session.scalar(select(UserBook).where(UserBook.user_id == b))
+        session.add(CatalogBook(
+            book_id=entry.book_id, is_published=True, dedup_key=entry.dedup_key,
+            source_url="https://example.org", rights={"attribution": "Автор"}, authors=[],
+        ))
     results = await asyncio.gather(client.post(path, json=read), client.post(path, json=read))
     assert sorted(r.status_code for r in results) == [200, 201]
     for response in results:
@@ -708,7 +714,7 @@ async def test_recommendations(
     conflict = next(r for r in sends if r.status_code == 409)
     assert conflict.json()["error"]["code"] == "recommendation_already_pending"
     file = {"receiver_id": str(b), "book": book}
-    assert (await client.post(RECS, json=file)).json()["error"]["code"] == "book_id_conflict"
+    assert (await client.post(RECS, json=file)).json()["error"]["code"] == "recommendation_already_pending"
     file["book"] = {**payload(), "title": "Из файла"}
     sent = await client.post(RECS, json=file)
     assert sent.status_code == 201
@@ -789,7 +795,7 @@ async def test_answer_rollback_and_rejection(
     content = f"/api/v1/books/{book['id']}/content"
     with patch.object(LibraryRepository, "save", side_effect=RuntimeError()):
         assert (await client.post(path + "/start", headers=receiver)).status_code == 500
-    assert (await client.get(content, headers=receiver)).status_code == 200
+    assert (await client.get(content, headers=receiver)).status_code == 404
     replies = await asyncio.gather(*(
         client.post(path + "/reject", headers=receiver) for _ in range(2)
     ))
@@ -797,3 +803,76 @@ async def test_answer_rollback_and_rejection(
     assert next(r for r in replies if r.is_success).json()["status"] == "rejected"
     assert (await client.get(content, headers=receiver)).status_code == 404
     assert (await client.post(RECS, json=body)).status_code == 201
+
+
+async def test_personal_chain(
+    app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient
+) -> None:
+    a, b = users
+    c = uuid4()
+    async with app.state.session_factory.begin() as session:
+        session.add(User(id=c, username=c.hex, email=f"{c}@example.org", password_hash="unused"))
+    try:
+        book = (await client.post(URL, json=payload())).raise_for_status().json()["book_id"]
+        content = f"/api/v1/books/{book}/content"
+        for sender, receiver in ((a, b), (b, c)):
+            target = headers(app, receiver)
+            client.headers.update(headers(app, sender))
+            shelf = f"/api/v1/users/{sender}/library"
+            action = {"status": "reading"}
+            assert (await client.post(f"{shelf}/{book}", headers=target, json=action)).status_code == 404
+            await befriend(app, (sender, receiver), client)
+            body = {"receiver_id": str(receiver), "book_id": book}
+            sent = (await client.post(RECS, json=body)).raise_for_status().json()
+            assert (await client.get(content, headers=target)).status_code == 404
+            assert (await client.post(f"{shelf}/{book}", headers=target, json=action)).status_code == 404
+            page = await client.get(shelf + "?status=reading", headers=target)
+            assert page.json()["items"][0]["own_book_id"] is None
+            (await client.post(f"{RECS}/{sent['id']}/start", headers=target)).raise_for_status()
+            (await client.delete(f"/api/v1/friends/{receiver}")).raise_for_status()
+            assert (await client.get(content, headers=target)).status_code == 200
+            page = await client.get(shelf + "?status=reading", headers=target)
+            assert page.json()["items"][0]["own_book_id"] == book
+        (await client.delete(f"{URL}/{book}", headers=target)).raise_for_status()
+        assert (await client.get(content, headers=target)).status_code == 404
+    finally:
+        async with app.state.session_factory.begin() as session:
+            await session.execute(delete(User).where(User.id == c))
+
+
+async def test_catalog_lifetime(
+    app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient
+) -> None:
+    body = payload()
+    book = UUID(str(body["id"]))
+    other = headers(app, users[1])
+    await client.post(URL, json=body)
+    async with app.state.session_factory.begin() as session:
+        key = await session.scalar(select(UserBook.dedup_key).where(UserBook.book_id == book))
+        cid = (await session.get(Book, book)).content_id
+        session.add(CatalogBook(
+            book_id=book, source_url="https://example.org", rights={}, authors=[],
+            is_published=True, dedup_key=key,
+        ))
+    saved = (await client.post(URL, json=payload(), headers=other)).raise_for_status().json()
+    assert saved["book_id"] == str(book) and saved["is_published"]
+    (await client.patch(f"{URL}/{book}", json={"status": "finished"})).raise_for_status()
+    assert (await client.get(URL + "/current", headers=other)).json()["progress"] == 0
+    async with app.state.session_factory.begin() as session:
+        (await session.get(CatalogBook, book)).is_published = False
+    assert (await client.get(f"/api/v1/books/{book}/content", headers=other)).status_code == 200
+    await asyncio.gather(client.delete(f"{URL}/{book}"), client.delete(f"{URL}/{book}", headers=other))
+    async with app.state.session_factory.begin() as session:
+        assert await session.get(Book, book)
+        assert await session.get(BookContent, cid)
+        (await session.get(CatalogBook, book)).is_published = True
+    personal = (await client.post(URL, json={**payload(), "title": "Другое"})).json()
+    async with app.state.session_factory.begin() as session:
+        assert (await session.get(Book, UUID(personal["book_id"]))).content_id == cid
+        await LibraryRepository(session).remove_publication(book)
+    async with app.state.session_factory() as session:
+        assert await session.get(Book, book) is None
+        assert await session.get(BookContent, cid)
+    (await client.delete(f"{URL}/{personal['book_id']}")).raise_for_status()
+    async with app.state.session_factory() as session:
+        assert await session.get(BookContent, cid) is None

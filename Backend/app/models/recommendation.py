@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, func
+from sqlalchemy import CHAR, CheckConstraint, DateTime, ForeignKey, Index, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -16,6 +16,7 @@ class Recommendation(Base):
         ForeignKey("users.id", ondelete="CASCADE")
     )
     book_id: Mapped[UUID] = mapped_column(ForeignKey("books.id", ondelete="RESTRICT"))
+    dedup_key: Mapped[str] = mapped_column(CHAR(64))
     status: Mapped[str] = mapped_column(String(16))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
@@ -34,7 +35,7 @@ class Recommendation(Base):
             "uq_recommendations_pending",
             "sender_id",
             "receiver_id",
-            "book_id",
+            "dedup_key",
             unique=True,
             postgresql_where=status == "pending",
         ),

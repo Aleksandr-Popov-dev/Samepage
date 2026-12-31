@@ -52,9 +52,13 @@ async def library(settings: Settings) -> AsyncIterator[Library]:
                 )
             await session.flush()
             for bid in books:
+                session.add(BookContent(id=bid, content_hash=bid.hex * 2,
+                                        format_version=1, chapters=[]))
+            await session.flush()
+            for bid in books:
                 session.add(
                     Book(
-                        id=bid,
+                        id=bid, content_id=bid,
                         title="Книга",
                         author="",
                         language="ru",
@@ -67,6 +71,7 @@ async def library(settings: Settings) -> AsyncIterator[Library]:
         async with sessions.begin() as session:
             await session.execute(delete(User).where(User.id.in_(users)))
             await session.execute(delete(Book).where(Book.id.in_(books)))
+            await session.execute(delete(BookContent).where(BookContent.id.in_(books)))
         await engine.dispose()
 
 
@@ -82,12 +87,12 @@ async def test_checks_and_foreign_keys(library: Library) -> None:
     async with library.sessions.begin() as session:
         await rejected(
             session,
-            Book(id=uuid4(), title="А", author="", language="", chapter_count=-1),
+            Book(id=uuid4(), content_id=library.book, title="А", author="", language="", chapter_count=-1),
             "23514",
         )
         await rejected(
             session,
-            BookContent(book_id=uuid4(), format_version=1, chapters=[]),
+            Book(id=uuid4(), content_id=uuid4(), title="А", author="", language="", chapter_count=1),
             "23503",
         )
         for status, progress in [
@@ -132,6 +137,7 @@ async def test_checks_and_foreign_keys(library: Library) -> None:
             await rejected(
                 session,
                 Recommendation(
+                    dedup_key=library.book.hex * 2,
                     sender_id=library.sender,
                     receiver_id=receiver,
                     book_id=library.book,
@@ -144,9 +150,8 @@ async def test_checks_and_foreign_keys(library: Library) -> None:
 async def test_links_and_deletions(library: Library) -> None:
     chapters = [{"id": 1, "title": "Начало", "text": "Первая строка"}]
     async with library.sessions.begin() as session:
-        session.add(
-            BookContent(book_id=library.book, format_version=1, chapters=chapters)
-        )
+        (await session.get(BookContent, library.book)).chapters = chapters
+        await session.flush()
         session.add(
             FriendRequest(
                 sender_id=library.sender,
@@ -156,6 +161,7 @@ async def test_links_and_deletions(library: Library) -> None:
         )
         for status in ("reading", "postponed", "rejected", "pending"):
             recommendation = Recommendation(
+                dedup_key=library.book.hex * 2,
                 sender_id=library.sender,
                 receiver_id=library.receiver,
                 book_id=library.book,
@@ -167,7 +173,7 @@ async def test_links_and_deletions(library: Library) -> None:
                 source_id = recommendation.id
         assert (
             await session.scalar(
-                select(BookContent.chapters).where(BookContent.book_id == library.book)
+                select(BookContent.chapters).where(BookContent.id == library.book)
             )
             == chapters
         )
@@ -213,7 +219,7 @@ async def test_links_and_deletions(library: Library) -> None:
         assert error.value.orig.sqlstate == "23503"
         await session.execute(delete(User).where(User.id == library.receiver))
         await session.execute(delete(Book).where(Book.id == library.book))
-        assert await session.get(BookContent, library.book) is None
+        assert await session.get(BookContent, library.book) is not None
 
 
 async def test_concurrent_unique_indexes(library: Library) -> None:
@@ -244,12 +250,14 @@ async def test_concurrent_unique_indexes(library: Library) -> None:
     )
     await race(
         Recommendation(
+            dedup_key=library.book.hex * 2,
             sender_id=library.sender,
             receiver_id=library.receiver,
             book_id=library.book,
             status="pending",
         ),
         Recommendation(
+            dedup_key=library.book.hex * 2,
             sender_id=library.sender,
             receiver_id=library.receiver,
             book_id=library.book,

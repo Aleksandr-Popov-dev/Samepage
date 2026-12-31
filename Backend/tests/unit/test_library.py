@@ -5,10 +5,17 @@ from uuid import uuid4
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.domain.dedup import content_hash, make_dedup_key
 from app.domain.errors import DomainError, ErrorCode
 from app.models import Book, UserBook
 from app.repositories.library import LibraryRepository
-from app.schemas.library import AddFromLibrary, LibraryQuery, LibraryUpload, ProgressUpdate, StatusUpdate
+from app.schemas.library import (
+    AddFromLibrary,
+    LibraryQuery,
+    LibraryUpload,
+    ProgressUpdate,
+    StatusUpdate,
+)
 from app.services.library import LibraryService
 
 
@@ -16,6 +23,8 @@ from app.services.library import LibraryService
 def repo() -> MagicMock:
     repository = MagicMock(spec=LibraryRepository)
     repository.session = MagicMock(spec=AsyncSession)
+    repository.published.return_value = None
+    repository.occupied.return_value = False
     repository.find_entry.return_value = None
     repository.insert_book.return_value = None
     return repository
@@ -40,17 +49,18 @@ async def test_new_finished_book(repo: MagicMock, body: LibraryUpload) -> None:
     repo.insert_book.return_value = Book(
         id=body.id, title=body.title, author=body.author, language="ru"
     )
+    repo.save.side_effect = lambda entry: setattr(entry, "created_at", datetime.now(UTC))
     result = await LibraryService(repo).upload(uuid4(), body)
-    entry, content = repo.save.await_args.args
-    assert entry.dedup_key == "мир\x1fавтор"
-    assert content.book_id == body.id
+    entry, = repo.save.await_args.args
+    assert entry.dedup_key == make_dedup_key("мир", "автор", content_hash([]))
+    assert repo.shared_content.await_args.args[0].content_hash == content_hash([])
     assert result.progress == 1 and not result.duplicate
 
 
 async def test_conflict_without_recommendation(
     repo: MagicMock, body: LibraryUpload
 ) -> None:
-    repo.recommended_book.return_value = None
+    repo.occupied.return_value = True
     with pytest.raises(DomainError) as error:
         await LibraryService(repo).upload(uuid4(), body)
     assert error.value.code == ErrorCode.BOOK_ID_CONFLICT
@@ -61,12 +71,13 @@ async def test_duplicate_by_server_metadata(
     repo: MagicMock, body: LibraryUpload
 ) -> None:
     user_id = uuid4()
-    repo.recommended_book.return_value = Book(id=body.id, title="Другая", author="")
-    original = Book(id=uuid4(), title="другая", author="", language="ru")
-    entry = UserBook(status="reading", progress=0.3, updated_at=datetime.now(UTC))
-    repo.find_entry.side_effect = [None, (original, entry)]
+    original = Book(id=uuid4(), title="МИР", author="Автор", language="ru")
+    entry = UserBook(created_at=datetime.now(UTC), status="reading", progress=0.3, updated_at=datetime.now(UTC))
+    repo.find_entry.return_value = (original, entry)
     result = await LibraryService(repo).upload(user_id, body)
-    repo.find_entry.assert_awaited_with(user_id, body.id, "другая\x1f")
+    repo.find_entry.assert_awaited_with(
+        user_id, body.id, make_dedup_key("мир", "автор", content_hash([]))
+    )
     assert result.duplicate and result.book_id == original.id and result.progress == 0.3
     repo.save.assert_not_awaited()
 
@@ -93,7 +104,7 @@ async def test_progress_locks_own_entry_and_finishes(repo: MagicMock) -> None:
     uid = uuid4()
     book = Book(id=uuid4(), title="Книга", author="", language="ru")
     body = ProgressUpdate(status="finished", progress=0.1, updated_at=datetime.now(UTC))
-    repo.entry_for_update.return_value = (book, UserBook())
+    repo.entry_for_update.return_value = (book, UserBook(created_at=datetime.now(UTC)))
     result = await LibraryService(repo).update_progress(uid, book.id, body)
     repo.entry_for_update.assert_awaited_once_with(uid, book.id)
     assert result.progress == 1 and result.status == "finished"
@@ -117,7 +128,7 @@ async def test_empty_library_page(repo: MagicMock) -> None:
 @pytest.mark.parametrize("new", ["finished", "postponed"])
 async def test_status_changes(repo: MagicMock, old: str, new: str) -> None:
     book = Book(id=uuid4(), title="A", author="", language="ru")
-    entry = UserBook(status=old, progress=1 if old == "finished" else 0.3)
+    entry = UserBook(created_at=datetime.now(UTC), status=old, progress=1 if old == "finished" else 0.3)
     repo.entry_for_update.return_value = book, entry
     before = datetime.now(UTC)
     result = await LibraryService(repo).update_status(

@@ -4,7 +4,7 @@ from sqlalchemy import delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Book, BookContent, Recommendation, User, UserBook
+from app.models import Book, BookContent, CatalogBook, Recommendation, User, UserBook
 
 
 class LibraryRepository:
@@ -69,66 +69,62 @@ class LibraryRepository:
     async def accessible_content(
         self, user_id: UUID, book_id: UUID
     ) -> BookContent | None:
-        in_library = (
-            select(UserBook.id)
-            .where(UserBook.user_id == user_id, UserBook.book_id == book_id)
-            .exists()
+        return await self.session.scalar(
+            select(BookContent)
+            .join(Book, Book.content_id == BookContent.id)
+            .join(UserBook, UserBook.book_id == Book.id)
+            .where(UserBook.user_id == user_id, Book.id == book_id)
         )
-        recommended = (
-            select(Recommendation.id)
-            .where(
-                Recommendation.receiver_id == user_id,
-                Recommendation.book_id == book_id,
-                Recommendation.status != "rejected",
-            )
-            .exists()
-        )
-        query = select(BookContent).where(
-            BookContent.book_id == book_id, or_(in_library, recommended)
-        )
-        return await self.session.scalar(query)
 
-    async def insert_book(
-        self,
-        book_id: UUID,
-        title: str,
-        author: str,
-        language: str,
-        chapter_count: int,
-        uploaded_by: UUID,
-    ) -> Book | None:
-        statement = (
-            insert(Book)
-            .values(
-                id=book_id,
-                title=title,
-                author=author,
-                language=language,
-                chapter_count=chapter_count,
-                uploaded_by=uploaded_by,
-            )
-            .on_conflict_do_nothing(index_elements=[Book.id])
-            .returning(Book)
+    async def own_ids(self, user_id: UUID, keys: list[str]) -> dict[str, UUID]:
+        rows = await self.session.execute(
+            select(UserBook.dedup_key, UserBook.book_id)
+            .where(UserBook.user_id == user_id, UserBook.dedup_key.in_(keys))
         )
-        return await self.session.scalar(statement)
+        return dict(rows.tuples().all())
 
-    async def recommended_book(self, user_id: UUID, book_id: UUID) -> Book | None:
-        query = (
-            select(Book)
-            .join(Recommendation, Recommendation.book_id == Book.id)
-            .where(
-                Book.id == book_id,
-                Recommendation.receiver_id == user_id,
-                Recommendation.status != "rejected",
-            )
-            .limit(1)
-            .with_for_update(read=True)
+    async def published(self, key: str) -> Book | None:
+        return await self.session.scalar(
+            select(Book).join(CatalogBook)
+            .where(CatalogBook.dedup_key == key, CatalogBook.is_published)
+            .with_for_update(read=True, of=CatalogBook)
         )
-        return await self.session.scalar(query)
 
-    async def save(self, entry: UserBook, content: BookContent | None) -> None:
-        if content is not None:
-            self.session.add(content)
+    async def occupied(self, book_id: UUID) -> bool:
+        return await self.session.get(Book, book_id) is not None
+
+    async def shared_content(self, content: BookContent) -> UUID:
+        # A concurrent cleanup can delete the winner before the locking read.
+        while True:
+            cid = await self.session.scalar(
+                insert(BookContent).values(
+                    content_hash=content.content_hash, chapters=content.chapters,
+                    format_version=content.format_version,
+                ).on_conflict_do_nothing().returning(BookContent.id)
+            )
+            if cid is not None:
+                return cid
+            cid = await self.session.scalar(
+                select(BookContent.id)
+                .where(BookContent.content_hash == content.content_hash)
+                .with_for_update(read=True, key_share=True)
+            )
+            if cid is not None:
+                return cid
+
+    async def insert_book(self, book: Book) -> Book | None:
+        bid = await self.session.scalar(
+            insert(Book).values(
+                id=book.id, content_id=book.content_id, title=book.title,
+                author=book.author, language=book.language, translator=book.translator,
+                publication_year=book.publication_year, chapter_count=book.chapter_count,
+                uploaded_by=book.uploaded_by,
+            ).on_conflict_do_nothing().returning(Book.id)
+        )
+
+        return book if bid else None
+
+    async def save(self, entry: UserBook) -> None:
         self.session.add(entry)
         await self.session.flush()
 
@@ -158,10 +154,25 @@ class LibraryRepository:
         await self.session.scalar(
             select(Book.id).where(Book.id == book_id).with_for_update()
         )
-        await self.session.execute(
+        cid = await self.session.scalar(
             delete(Book).where(
+                ~select(CatalogBook.book_id).where(CatalogBook.book_id == book_id).exists(),
                 Book.id == book_id,
                 ~select(UserBook.id).where(UserBook.book_id == book_id).exists(),
                 ~select(Recommendation.id).where(Recommendation.book_id == book_id).exists(),
-            )
+            ).returning(Book.content_id)
         )
+        if cid is not None:
+            await self.session.scalar(
+                select(BookContent.id).where(BookContent.id == cid).with_for_update()
+            )
+            await self.session.execute(
+                delete(BookContent).where(
+                    BookContent.id == cid,
+                    ~select(Book.id).where(Book.content_id == cid).exists(),
+                )
+            )
+
+    async def remove_publication(self, book_id: UUID) -> None:
+        await self.session.execute(delete(CatalogBook).where(CatalogBook.book_id == book_id))
+        await self.delete_unreferenced(book_id)

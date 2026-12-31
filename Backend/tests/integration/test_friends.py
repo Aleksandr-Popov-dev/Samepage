@@ -13,7 +13,7 @@ from sqlalchemy import delete, select
 from app.core.config import Settings
 from app.core.security import create_access_token
 from app.main import create_app
-from app.models import Book, Recommendation, User, UserBook
+from app.models import Book, BookContent, Recommendation, User, UserBook
 
 URL = "/api/v1/friends/requests"
 
@@ -48,6 +48,7 @@ async def users(app: FastAPI) -> AsyncIterator[tuple[UUID, UUID]]:
     async with app.state.session_factory.begin() as session:
         await session.execute(delete(User).where(User.id.in_(ids)))
         await session.execute(delete(Book).where(Book.id == ids[1]))
+        await session.execute(delete(BookContent).where(BookContent.id == ids[1]))
 
 
 def headers(app: FastAPI, uid: UUID) -> dict[str, str]:
@@ -158,7 +159,9 @@ async def test_friend_list_after_response(
     empty = (await client.get(path + "?offset=1")).json()
     assert empty["total"] == 1 and empty["items"] == []
     async with app.state.session_factory.begin() as session:
-        session.add(Book(id=b, title="Test", author="", language="ru", chapter_count=1))
+        session.add(BookContent(id=b, content_hash=b.hex * 2, format_version=1, chapters=[]))
+        await session.flush()
+        session.add(Book(content_id=b, id=b, title="Test", author="", language="ru", chapter_count=1))
         await session.flush()
         session.add(UserBook(
             user_id=b, book_id=b, status="reading", progress=0.25, dedup_key="test"
@@ -218,7 +221,9 @@ async def test_remove_friend(
     ids = [orphan, answered, shared]
     async with app.state.session_factory.begin() as session:
         for uid in ids:
-            session.add(Book(id=uid, title="Test", author="", language="ru", chapter_count=1))
+            session.add(BookContent(id=uid, content_hash=uid.hex * 2, format_version=1, chapters=[]))
+            await session.flush()
+            session.add(Book(content_id=uid, id=uid, title="Test", author="", language="ru", chapter_count=1))
         await session.flush()
         for uid in users:
             session.add(UserBook(
@@ -230,7 +235,7 @@ async def test_remove_friend(
             (b, a, answered, "rejected"),
         ]:
             session.add(Recommendation(
-                sender_id=sender, receiver_id=receiver, book_id=book, status=status
+                sender_id=sender, receiver_id=receiver, book_id=book, dedup_key=book.hex, status=status
             ))
     try:
         result = await client.delete(path)
@@ -256,3 +261,4 @@ async def test_remove_friend(
             await session.execute(delete(Recommendation).where(Recommendation.book_id.in_(ids)))
             await session.execute(delete(UserBook).where(UserBook.book_id.in_(ids)))
             await session.execute(delete(Book).where(Book.id.in_(ids)))
+            await session.execute(delete(BookContent).where(BookContent.id.in_(ids)))

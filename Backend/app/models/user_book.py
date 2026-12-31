@@ -2,6 +2,7 @@ from datetime import datetime
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
+    CHAR,
     CheckConstraint,
     DateTime,
     Double,
@@ -24,7 +25,7 @@ class UserBook(Base):
     book_id: Mapped[UUID] = mapped_column(ForeignKey("books.id", ondelete="RESTRICT"))
     status: Mapped[str] = mapped_column(String(16))
     progress: Mapped[float] = mapped_column(Double, server_default="0")
-    dedup_key: Mapped[str] = mapped_column(String(801))
+    dedup_key: Mapped[str] = mapped_column(CHAR(64))
     source_recommendation_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("recommendations.id", ondelete="SET NULL")
     )

@@ -2,17 +2,20 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from app.domain.book_status import BookStatus
-from app.domain.dedup import make_dedup_key
+from app.domain.dedup import content_hash, make_dedup_key
 from app.domain.errors import DomainError, ErrorCode, LibraryBookNotFound
 from app.models import Book, BookContent, UserBook
 from app.repositories.library import LibraryRepository
 from app.schemas.common import Page
 from app.schemas.library import (
     AddFromLibrary,
-    LibraryQuery,
     BookContentResponse,
+    BookModel,
+    BookSummary,
     LibraryItem,
+    LibraryQuery,
     LibraryUpload,
+    OtherLibraryItem,
     ProgressUpdate,
     StatusUpdate,
     UploadResult,
@@ -25,7 +28,7 @@ class LibraryService:
 
     async def list_entries(
         self, user_id: UUID, query: LibraryQuery, *, viewer: UUID | None = None
-    ) -> Page[LibraryItem]:
+    ) -> Page[LibraryItem] | Page[OtherLibraryItem]:
         async with self.repository.session.begin():
             if viewer is not None and (
                 viewer == user_id or not await self.repository.has_user(user_id)
@@ -34,6 +37,15 @@ class LibraryService:
             rows, total = await self.repository.list_entries(
                 user_id, query.status, query.limit, query.offset
             )
+            if viewer is not None:
+                own = await self.repository.own_ids(viewer, [e.dedup_key for _, e in rows])
+                return Page[OtherLibraryItem](
+                    items=[OtherLibraryItem(
+                        **self.item(book, entry).model_dump(),
+                        own_book_id=own.get(entry.dedup_key),
+                    ) for book, entry in rows],
+                    total=total, limit=query.limit, offset=query.offset,
+                )
             return Page[LibraryItem](
                 items=[self.item(*row) for row in rows], total=total,
                 limit=query.limit, offset=query.offset,
@@ -53,42 +65,48 @@ class LibraryService:
             content = await self.repository.accessible_content(user_id, book_id)
             if content is None:
                 raise DomainError(ErrorCode.BOOK_NOT_FOUND)
-            return BookContentResponse.model_validate(content, from_attributes=True)
+            return BookContentResponse(
+                book_id=book_id, format_version=content.format_version,
+                chapters=[{**c, "id": i} for i, c in enumerate(content.chapters, 1)],
+            )
+
+    async def resolve(
+        self, user_id: UUID, body: BookModel
+    ) -> tuple[Book, str, UserBook | None]:
+        digest = content_hash((c.title, c.text) for c in body.chapters)
+        key = make_dedup_key(body.title, body.author, digest)
+        existing = await self.repository.find_entry(user_id, body.id, key)
+        if existing and existing[0].id == body.id:
+            if existing[1].dedup_key != key:
+                raise DomainError(ErrorCode.BOOK_ID_CONFLICT)
+            return existing[0], key, existing[1]
+        published = await self.repository.published(key)
+        if (published is None or published.id != body.id) and await self.repository.occupied(body.id):
+            raise DomainError(ErrorCode.BOOK_ID_CONFLICT)
+        if existing:
+            return existing[0], key, existing[1]
+        if published:
+            return published, key, None
+        cid = await self.repository.shared_content(BookContent(
+            content_hash=digest, format_version=body.format_version,
+            chapters=[c.model_dump() for c in body.chapters],
+        ))
+        book = await self.repository.insert_book(Book(
+            id=body.id, content_id=cid, title=body.title, author=body.author,
+            language=body.language, translator=body.translator,
+            publication_year=body.publication_year,
+            chapter_count=len(body.chapters), uploaded_by=user_id,
+        ))
+        if book is None:
+            raise DomainError(ErrorCode.BOOK_ID_CONFLICT)
+        return book, key, None
 
     async def upload(self, user_id: UUID, body: LibraryUpload) -> UploadResult:
-        key = make_dedup_key(body.title, body.author)
         async with self.repository.session.begin():
-            # Сериализуем проверку и добавление в пределах одной библиотеки.
             await self.repository.lock_owner(user_id)
-            existing = await self.repository.find_entry(user_id, body.id, key)
+            book, key, existing = await self.resolve(user_id, body)
             if existing:
-                return self._result(*existing, duplicate=True)
-
-            book = await self.repository.insert_book(
-                body.id,
-                body.title,
-                body.author,
-                body.language,
-                len(body.chapters),
-                user_id,
-            )
-            content = None
-            if book is None:
-                book = await self.repository.recommended_book(user_id, body.id)
-                if book is None:
-                    raise DomainError(ErrorCode.BOOK_ID_CONFLICT)
-                server_key = make_dedup_key(book.title, book.author)
-                if server_key != key:
-                    key = server_key
-                    existing = await self.repository.find_entry(user_id, book.id, key)
-                    if existing:
-                        return self._result(*existing, duplicate=True)
-            else:
-                content = BookContent(
-                    book_id=book.id,
-                    format_version=body.format_version,
-                    chapters=[chapter.model_dump() for chapter in body.chapters],
-                )
+                return self._result(book, existing, duplicate=True)
 
             entry = UserBook(
                 user_id=user_id,
@@ -98,7 +116,7 @@ class LibraryService:
                 progress=1.0 if body.status == BookStatus.FINISHED else body.progress,
                 updated_at=body.updated_at,
             )
-            await self.repository.save(entry, content)
+            await self.repository.save(entry)
             return self._result(book, entry, duplicate=False)
 
     @classmethod
@@ -106,12 +124,21 @@ class LibraryService:
         return UploadResult(**cls.item(book, entry).model_dump(), duplicate=duplicate)
 
     @staticmethod
-    def item(book: Book, entry: UserBook) -> LibraryItem:
+    def summary(book: Book) -> BookSummary:
+        catalog = book.catalog
+        return BookSummary(
+            book_id=book.id, title=book.title, author=book.author, language=book.language,
+            translator=book.translator, publication_year=book.publication_year,
+            is_published=bool(catalog and catalog.is_published),
+            source_url=catalog.source_url if catalog else None,
+            attribution=catalog.rights.get("attribution") if catalog else None,
+        )
+
+    @classmethod
+    def item(cls, book: Book, entry: UserBook) -> LibraryItem:
         return LibraryItem(
-            book_id=book.id,
-            title=book.title,
-            author=book.author,
-            language=book.language,
+            **cls.summary(book).model_dump(),
+            created_at=entry.created_at,
             status=entry.status,
             progress=entry.progress,
             updated_at=entry.updated_at,
@@ -168,11 +195,14 @@ class LibraryService:
                 own_book, entry = existing
                 self.transition(entry, body.status)
                 return self.item(own_book, entry), False
+            published = await self.repository.published(original.dedup_key)
+            if published is None or published.id != book.id:
+                raise DomainError(ErrorCode.BOOK_NOT_FOUND)
             entry = UserBook(
                 user_id=viewer, book_id=book.id, dedup_key=original.dedup_key,
                 status=body.status, progress=0.0, updated_at=datetime.now(UTC),
             )
-            await self.repository.save(entry, None)
+            await self.repository.save(entry)
             return self.item(book, entry), True
 
     async def delete_book(self, user_id: UUID, book_id: UUID) -> None:

@@ -24,6 +24,8 @@ class BookModel(ApiModel):
     title: BookString = Field(min_length=1, max_length=500)
     author: BookString = Field(max_length=300)
     language: BookString = Field(max_length=16)
+    translator: BookString | None = None
+    publication_year: StrictInt | None = Field(default=None, ge=-2147483648, le=2147483647)
     format_version: StrictInt = Field(ge=1, le=2_147_483_647)
     chapters: list[Chapter] = Field(repr=False)
 
@@ -39,12 +41,23 @@ class BookSummary(ApiModel):
     title: str
     author: str
     language: str
+    translator: str | None
+    publication_year: int | None
+    is_published: bool
+    cover: None = None
+    source_url: str | None
+    attribution: str | None
 
 
 class LibraryItem(BookSummary):
+    created_at: UTCDateTime
     status: BookStatus
     progress: float
     updated_at: UTCDateTime
+
+
+class OtherLibraryItem(LibraryItem):
+    own_book_id: UUID | None
 
 
 class UploadResult(LibraryItem):
