@@ -5,6 +5,9 @@ import Foundation
 final class CatalogViewModel: ObservableObject {
     // MARK: - Published
 
+    @Published private(set) var selection: CatalogItem?
+    @Published private(set) var busy = false
+    @Published private(set) var actionError: String?
     @Published private(set) var feeds = CatalogFeeds()
     @Published private(set) var query = ""
     @Published private(set) var matches: [CatalogItem] = []
@@ -19,6 +22,11 @@ final class CatalogViewModel: ObservableObject {
 
     // MARK: - Dependencies
 
+    private let add: AddCatalogBookUseCase
+    private let open: OpenLibraryBookUseCase
+    private var generation = UUID()
+    private var retryItem: CatalogItem?
+    private var retryReading = false
     private let load: LoadCatalogFeedsUseCase
     private let search: SearchCatalogUseCase
     private var owner: UUID?
@@ -29,7 +37,12 @@ final class CatalogViewModel: ObservableObject {
 
     // MARK: - Init
 
-    init(load: LoadCatalogFeedsUseCase, search: SearchCatalogUseCase) {
+    init(
+        load: LoadCatalogFeedsUseCase, search: SearchCatalogUseCase,
+        add: AddCatalogBookUseCase, open: OpenLibraryBookUseCase
+    ) {
+        self.add = add
+        self.open = open
         self.load = load
         self.search = search
     }
@@ -37,6 +50,11 @@ final class CatalogViewModel: ObservableObject {
     // MARK: - Public Methods
 
     func reset() {
+        generation = UUID()
+        selection = nil
+        busy = false
+        actionError = nil
+        retryItem = nil
         feedTask?.cancel()
         searchTask?.cancel()
         owner = nil
@@ -81,7 +99,83 @@ final class CatalogViewModel: ObservableObject {
         else { find(owner, append: failedPage) }
     }
 
+    func select(_ item: CatalogItem?) {
+        guard !busy else { return }
+        selection = item
+        actionError = nil
+        retryItem = nil
+    }
+
+    func perform(
+        _ item: CatalogItem?, read: Bool, reader: BookViewModel,
+        library: LibraryViewModel, main: MainViewModel
+    ) async {
+        guard let owner, !busy, let target = item ?? retryItem else { return }
+        let reading = item == nil ? retryReading : read
+        let known = matches.first { $0.id == target.id }
+            ?? feeds.favoriteAuthors.first { $0.id == target.id }
+            ?? feeds.friendsReading.first { $0.id == target.id }
+        guard reading || (target.libraryItem == nil && known?.libraryItem == nil) else { return }
+        let token = generation
+        busy = true
+        actionError = nil
+        retryItem = target
+        retryReading = reading
+        defer { if token == generation { busy = false } }
+        if reading { await reader.prepareLibraryAction() }
+        guard token == generation else { return }
+        let saved: LibraryItem
+        do {
+            saved = try await add.execute(user: owner, item: target, read: reading)
+        } catch {
+            guard token == generation else { return }
+            if case APIError.server(404, "book_not_found", _) = error {
+                selection = nil
+                actionError = "Книга больше недоступна"
+                retryItem = nil
+                refresh(user: owner)
+            } else {
+                actionError = error as? APIError == .offline
+                    ? "Нет подключения к интернету." : "Сервер недоступен, попробуйте позже."
+            }
+            return
+        }
+        guard token == generation else { return }
+        update(target.id, saved: saved)
+        library.receivedFromCatalog(saved)
+        guard reading else {
+            retryItem = nil
+            return
+        }
+        do {
+            guard let style = reader.readingStyle else { throw APIError.unavailable }
+            let result = try await open.execute(saved, style: style, local: reader.book, layout: reader.pagination)
+            guard token == generation else { return }
+            if let result { reader.displayLibraryBook(result.book, layout: result.layout) }
+            else { reader.showReader() }
+            selection = nil
+            retryItem = nil
+            main.select(.book)
+        } catch {
+            if token == generation { actionError = "Не удалось загрузить книгу с сервера" }
+        }
+    }
+
+    var canRetry: Bool { retryItem != nil }
+
     // MARK: - Private Methods
+
+    private func update(_ id: UUID, saved: LibraryItem) {
+        func updated(_ value: CatalogItem) -> CatalogItem {
+            var copy = value
+            if value.id == id { copy.libraryItem = saved }
+            return copy
+        }
+        selection = selection.map(updated)
+        matches = matches.map(updated)
+        feeds.favoriteAuthors = feeds.favoriteAuthors.map(updated)
+        feeds.friendsReading = feeds.friendsReading.map(updated)
+    }
 
     private func loadFeeds(_ user: UUID) {
         feedTask?.cancel()
@@ -136,6 +230,13 @@ final class CatalogViewModel: ObservableObject {
     }
 
     #if DEBUG
+    func previewSelection(_ item: CatalogItem, busy: Bool, error: String?) {
+        selection = item
+        self.busy = busy
+        actionError = error
+        retryItem = item
+    }
+
     func preview(items: [CatalogItem], query: String, loading: Bool, error: String?) {
         self.query = query
         if showsFeeds {

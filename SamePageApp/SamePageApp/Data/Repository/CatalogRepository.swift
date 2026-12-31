@@ -25,6 +25,17 @@ struct CatalogRepository: CatalogRepositoryProtocol {
         return (try dto.items.map(item), dto.total)
     }
 
+    func add(user: UUID, id: UUID, read: Bool) async throws -> LibraryItem {
+        let request = APIRequest(
+            method: .post, path: "catalog/books/\(id)/library",
+            body: ["status": read ? "reading" : "postponed"],
+            expectedStatuses: [200, 201], userID: user
+        )
+        let item = try personal(await client.send(request, as: CurrentLibraryItemDTO.self))
+        guard !read || item.status == .reading else { throw APIError.invalidResponse }
+        return item
+    }
+
     // MARK: - Mapping
 
     private func item(_ dto: CatalogItemDTO) throws -> CatalogItem {

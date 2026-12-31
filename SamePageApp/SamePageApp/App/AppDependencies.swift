@@ -26,7 +26,12 @@ struct AppDependencies {
         let repo = CatalogRepository(client: client)
         return CatalogViewModel(
             load: LoadCatalogFeedsUseCase(repository: repo),
-            search: SearchCatalogUseCase(repository: repo)
+            search: SearchCatalogUseCase(repository: repo),
+            add: AddCatalogBookUseCase(repository: repo),
+            open: OpenLibraryBookUseCase(
+                repository: LibraryRepository(client: client, sessions: sessions, storage: currentBook.storage),
+                paginate: PaginateBookUseCase(service: PaginationService())
+            )
         )
     }
 
@@ -145,6 +150,22 @@ extension CatalogView {
         }
         model.preview(items: empty ? [] : items, query: query, loading: loading, error: error)
         return CatalogView(model: model).preferredColorScheme(.dark)
+    }
+}
+#endif
+
+#if DEBUG
+extension CatalogBookView {
+    static func preview(saved: Bool, busy: Bool = false, error: String? = nil) -> some View {
+        let model = AppDependencies().makeCatalogViewModel()
+        let id = UUID()
+        let entry = LibraryItem(id: id, title: "Метель", author: "А. С. Пушкин", language: "ru",
+                                status: .reading, progress: 0.25, updatedAt: .now)
+        model.previewSelection(
+            CatalogItem(id: id, title: entry.title, author: entry.author, libraryItem: saved ? entry : nil),
+            busy: busy, error: error
+        )
+        return CatalogBookView(model: model) { _, _ in }
     }
 }
 #endif

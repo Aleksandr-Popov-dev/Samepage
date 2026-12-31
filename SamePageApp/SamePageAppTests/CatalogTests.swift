@@ -44,7 +44,7 @@ struct CatalogTests {
             let row = offset == 0 ? item : item.replacingOccurrences(of: id.uuidString, with: UUID().uuidString)
             return #"{"items":[\#(row)],"limit":20,"offset":\#(offset),"total":2}"#
         }
-        let model = CatalogViewModel(load: .init(repository: repo), search: .init(repository: repo))
+        let model = makeModel(repo)
         model.refresh(user: session.user.id)
         await model.feedTask?.value
         #expect(model.feeds.favoriteAuthors.first?.id == id)
@@ -93,3 +93,88 @@ struct CatalogTests {
     }
     #endif
 }
+
+extension CatalogTests {
+    private func makeModel(_ repo: CatalogRepository) -> CatalogViewModel {
+        let sessions = SessionService(storage: SessionStorageStub(session), refresh: AuthRepository.refresh)
+        let library = LibraryRepository(
+            client: repo.client, sessions: sessions, storage: BookTestStorage.repository().storage
+        )
+        return CatalogViewModel(
+            load: .init(repository: repo), search: .init(repository: repo), add: .init(repository: repo),
+            open: .init(repository: library, paginate: .init(service: PaginationServiceStub()))
+        )
+    }
+}
+
+#if DEBUG
+extension CatalogTests {
+    @Test
+    func saveAndRetryReading() async throws {
+        let publication = UUID()
+        let personal = UUID()
+        var writes = 0
+        var fail = true
+        let repo = repository { request in
+            let url = try #require(request.url)
+            if url.path.hasSuffix("/feeds") {
+                let row = #"{"book_id":"\#(publication)","title":"Метель","author":"","is_published":true}"#
+                return #"{"favorite_authors":[\#(row)],"friends_reading":[\#(row)]}"#
+            }
+            if url.path.hasSuffix("/content") {
+                #expect(url.path.contains(personal.uuidString))
+                if fail { throw URLError(.notConnectedToInternet) }
+                return #"{"book_id":"\#(personal)","format_version":1,"chapters":[{"id":1,"title":"","text":"Текст"}]}"#
+            }
+            if request.httpMethod == "PUT" { return "{}" }
+            writes += 1
+            #expect(url.path.hasSuffix("/catalog/books/\(publication)/library"))
+            let data = try #require(request.httpBody)
+            let body = try JSONDecoder().decode([String: String].self, from: data)
+            let status = writes == 1 ? "postponed" : "reading"
+            #expect(body["status"] == status)
+            return """
+            {"book_id":"\(personal)","title":"Метель","author":"","language":"ru","status":"\(status)",
+            "progress":0.4,"updated_at":"2026-01-01T10:00:00.123456Z"}
+            """
+        }
+        let model = makeModel(repo)
+        let main = MainViewModel()
+        main.select(.catalog)
+        let library = AppDependencies().makeLibraryViewModel()
+        library.configurePreview(items: [], loading: false, error: nil)
+        let reader = BookPreview.reading.makeViewModel()
+        await reader.paginate(for: CGSize(width: 375, height: 720))
+        let previous = reader.pagination?.bookID
+        model.refresh(user: session.user.id)
+        await model.feedTask?.value
+        let item = try #require(model.feeds.favoriteAuthors.first)
+        await model.perform(item, read: false, reader: reader, library: library, main: main)
+        let saved = try #require(model.feeds.friendsReading.first)
+        #expect(saved.libraryItem?.id == personal)
+        #expect(model.feeds.favoriteAuthors.first == saved)
+        #expect(library.sections[.postponed]?.count == 1)
+        await model.perform(saved, read: false, reader: reader, library: library, main: main)
+        #expect(writes == 1 && model.selection == nil)
+        model.select(saved)
+        await model.perform(saved, read: true, reader: reader, library: library, main: main)
+        #expect(model.actionError == "Не удалось загрузить книгу с сервера")
+        #expect(reader.pagination?.bookID == previous && main.selected == .catalog)
+        #expect(model.selection?.libraryItem?.status == .reading)
+        fail = false
+        await model.perform(nil, read: false, reader: reader, library: library, main: main)
+        #expect(main.selected == .book && reader.book?.id == personal)
+        #expect(model.selection == nil && reader.pagination?.position.currentPage == 3)
+    }
+
+    @Test
+    func rendersDetails() {
+        for state in 0...3 {
+            let view = CatalogBookView.preview(
+                saved: state != 0, busy: state == 2, error: state == 3 ? "Не удалось загрузить книгу с сервера" : nil
+            ).frame(width: 393, height: 852)
+            #expect(ImageRenderer(content: view).cgImage != nil)
+        }
+    }
+}
+#endif

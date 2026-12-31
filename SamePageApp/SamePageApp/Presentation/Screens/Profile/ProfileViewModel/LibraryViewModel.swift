@@ -56,6 +56,11 @@ final class LibraryViewModel: ObservableObject {
         refreshIfNeeded()
     }
 
+    func receivedFromCatalog(_ item: LibraryItem) {
+        if hasLoaded { apply(item) }
+        invalidate()
+    }
+
     func reset() {
         menu = nil
         performing = nil

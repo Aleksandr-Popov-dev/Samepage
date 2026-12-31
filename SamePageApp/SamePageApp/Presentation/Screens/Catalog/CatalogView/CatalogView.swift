@@ -2,6 +2,9 @@ import SwiftUI
 
 struct CatalogView: View {
     @ObservedObject var model: CatalogViewModel
+    @EnvironmentObject private var reader: BookViewModel
+    @EnvironmentObject private var library: LibraryViewModel
+    @EnvironmentObject private var main: MainViewModel
     @FocusState private var focused: Bool
     var active = true
 
@@ -21,6 +24,10 @@ struct CatalogView: View {
             }
             .padding(.horizontal, 16).frame(height: 44)
             .background(Theme.panel, in: Capsule()).padding(.horizontal, 22)
+            if let error = model.actionError, model.selection == nil {
+                Text(error).foregroundStyle(Theme.error).padding(.horizontal, 22)
+                if model.canRetry { Button("Повторить") { perform(nil, false) }.padding(.horizontal, 22) }
+            }
             if let error = model.error {
                 VStack {
                     Text(error).foregroundStyle(Theme.error)
@@ -40,6 +47,9 @@ struct CatalogView: View {
         .padding(.top, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(AccountBackground())
+        .fullScreenCover(item: Binding(get: { model.selection }, set: model.select)) { _ in
+            CatalogBookView(model: model, perform: perform)
+        }
         .onChange(of: active) { focused = false }
     }
 
@@ -95,7 +105,39 @@ struct CatalogView: View {
         .padding(.horizontal, 22)
     }
 
+    private func perform(_ item: CatalogItem?, _ read: Bool) {
+        Task { await model.perform(item, read: read, reader: reader, library: library, main: main) }
+    }
+
     private func card(_ item: CatalogItem) -> some View {
+        ZStack(alignment: .topTrailing) {
+            Button {
+                focused = false
+                model.select(item)
+            } label: {
+                jacket(item)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(item.title)
+            .accessibilityValue(item.subtitle)
+            .disabled(model.busy)
+            let saved = item.libraryItem != nil
+            Button {
+                perform(item, false)
+            } label: {
+                Image(systemName: saved ? "bookmark.fill" : "bookmark")
+                    .foregroundStyle(saved ? Theme.peach : .white)
+                    .frame(width: 36, height: 36).background(.black.opacity(0.75), in: Circle())
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(saved ? "Уже в библиотеке" : "Сохранить в отложенное")
+            .accessibilityValue(item.title)
+            .disabled(saved || model.busy)
+        }
+    }
+
+    private func jacket(_ item: CatalogItem) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             BookCoverView(id: item.id, cover: item.cover)
                 .aspectRatio(2.0 / 3, contentMode: .fit)

@@ -1,0 +1,3 @@
+# №72. Клиент — сохранить и читать
+По contract.md §§ 1.4, 1.7, 2.9 и Design/design_v2.md «Каталог», «Экран книги» связать каталог с личной библиотекой и читалкой. Изменить CatalogRepositoryProtocol, CatalogRepository, AppDependencies, CatalogViewModel, CatalogView, LibraryViewModel. Добавить AddCatalogBookUseCase и экран CatalogBookView. Оставить меню библиотек для V2.4.
+В CatalogTests и CatalogUITests проверить раздельные действия, повтор и все копии издания, серверный личный ID, сбой глав, сохранение прежней книги и повтор. На симуляторах проверить вход, поиск, сохранение и чтение со второго устройства. Приёмка по строке 72.
