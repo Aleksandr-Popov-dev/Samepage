@@ -30,7 +30,7 @@ async def run(path: Path, settings: Settings) -> list[dict[str, str | int]]:
                 source = Publication.model_validate(item)
                 name = source.file
                 async with sessions() as session:
-                    service = CatalogService(CatalogRepository(session))
+                    service = CatalogService(CatalogRepository(session), settings.media_root)
                     result = await service.import_one(path.parent, source)
             except ValidationError:
                 result = "invalid_metadata"

@@ -37,5 +37,5 @@ async def test_unconfirmed(tmp_path: Path) -> None:
             ),
         )
     )
-    assert await CatalogService(repo).import_one(tmp_path, source) == "rights_missing"
+    assert await CatalogService(repo, tmp_path).import_one(tmp_path, source) == "rights_missing"
     repo.session.begin.assert_not_called()

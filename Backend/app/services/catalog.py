@@ -1,17 +1,22 @@
 import asyncio
+import logging
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
+from app.domain.covers import MAX_BYTES, embedded_cover
 from app.domain.dedup import content_hash, make_dedup_key
 from app.domain.epub import read_epub
 from app.models import Book, BookContent, CatalogBook
 from app.repositories.catalog import CatalogRepository
+from app.repositories.covers import CoverRepository
 from app.schemas.catalog import Publication
 from app.schemas.library import BookModel
+from app.services.covers import CoverService, cleanup
 
 
 class CatalogService:
-    def __init__(self, repo: CatalogRepository) -> None:
+    def __init__(self, repo: CatalogRepository, media_root: Path) -> None:
+        self.media_root = media_root
         self.repo = repo
 
     async def import_one(self, root: Path, source: Publication) -> str:
@@ -34,10 +39,20 @@ class CatalogService:
         )
         digest = content_hash((c.title, c.text) for c in model.chapters)
         key = make_dedup_key(model.title, model.author, digest)
+        result, bid = await self._publish(source, model, digest, key)
+        if result != "unpublished":
+            await self._cover(root, source, path, bid)
+        return result
+
+    async def _publish(
+        self, source: Publication, model: BookModel, digest: str, key: str
+    ) -> tuple[str, UUID]:
         async with self.repo.session.begin():
             existing = await self.repo.lock_edition(key)
             if existing is not None:
-                return "duplicate" if existing.is_published else "unpublished"
+                return (
+                    "duplicate" if existing.is_published else "unpublished"
+                ), existing.book_id
             cid = await self.repo.shared_content(
                 BookContent(
                     content_hash=digest,
@@ -69,4 +84,36 @@ class CatalogService:
                     dedup_key=key,
                 )
             )
-            return "published"
+            return "published", model.id
+
+    async def remove(self, bid: UUID) -> None:
+        async with self.repo.session.begin():
+            await self.repo.remove_publication(bid)
+        await cleanup(self.media_root, self.repo.removed_covers)
+
+    async def _cover(
+        self, root: Path, source: Publication, path: Path, bid: UUID
+    ) -> None:
+        service = CoverService(CoverRepository(self.repo.session), self.media_root)
+
+        def provider() -> bytes:
+            file = (root / (source.cover_file or "")).resolve()
+            if not file.is_relative_to(root.resolve()):
+                raise ValueError("Invalid path")
+            with file.open("rb") as stream:
+                return stream.read(MAX_BYTES + 1)
+
+        for allowed, load in (
+            (source.rights.provider_cover and source.cover_file, provider),
+            (source.rights.embedded_cover, lambda: embedded_cover(path)),
+        ):
+            if allowed:
+                try:
+                    data = await asyncio.to_thread(load)
+                    if data:
+                        await service.import_catalog(bid, data)
+                        return
+                except Exception as error:
+                    logging.warning(
+                        "Обложка %s пропущена (%s)", bid, type(error).__name__
+                    )

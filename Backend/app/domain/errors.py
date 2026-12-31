@@ -2,6 +2,9 @@ from enum import StrEnum
 
 
 class ErrorCode(StrEnum):
+    COVER_TOO_LARGE = "cover_too_large"
+    COVER_EXISTS = "cover_exists"
+    VALIDATION_ERROR = "validation_error"
     RECOMMENDATION_NOT_FOUND = "recommendation_not_found"
     RECOMMENDATION_ALREADY_HANDLED = "recommendation_already_handled"
     RECOMMENDATION_ALREADY_PENDING = "recommendation_already_pending"

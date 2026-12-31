@@ -29,14 +29,15 @@ class RecommendationService:
         self.auth = auth
         self.library = LibraryRepository(repo.session)
         self.friends = FriendsRepository(repo.session)
+        self.books = LibraryService(self.library, auth.settings.media_root)
 
-    def info(
-        self, row: Recommendation, sender: User, receiver: User, book: Book
+    async def info(
+        self, row: Recommendation, sender: User, receiver: User, book: Book, owns: bool
     ) -> RecommendationInfo:
         return RecommendationInfo(
             id=row.id, sender=self.auth.public_profile(sender),
             receiver=self.auth.public_profile(receiver),
-            book=LibraryService.summary(book),
+            book=await self.books.summary(book, owns),
             status=row.status, created_at=row.created_at, responded_at=row.responded_at,
         )
 
@@ -57,19 +58,21 @@ class RecommendationService:
                 book, entry = source
                 key = entry.dedup_key
             else:
-                book, key, _ = await LibraryService(self.library).resolve(sender.id, body.book)
+                book, key, entry = await self.books.resolve(sender.id, body.book)
             row = await self.repo.insert_pending(sender.id, receiver.id, book.id, key)
             if row is None:
                 raise DomainError(ErrorCode.RECOMMENDATION_ALREADY_PENDING)
-            return self.info(row, sender, receiver, book)
+            return await self.info(row, sender, receiver, book, entry is not None)
 
     async def incoming(
         self, receiver: User, limit: int, offset: int
     ) -> Page[RecommendationInfo]:
         async with self.repo.session.begin():
             total, rows = await self.repo.incoming(receiver.id, limit, offset)
+            own = await self.library.own_ids(receiver.id, [row.dedup_key for row, _, _ in rows])
             return Page[RecommendationInfo](
-                items=[self.info(row, sender, receiver, book) for row, sender, book in rows],
+                items=[await self.info(row, sender, receiver, book, own.get(row.dedup_key) == book.id)
+                       for row, sender, book in rows],
                 total=total, limit=limit, offset=offset,
             )
 
@@ -89,7 +92,8 @@ class RecommendationService:
             row, sender, book = await self._pending(receiver, recommendation)
             row.status = "rejected"
             row.responded_at = datetime.now(UTC)
-            return self.info(row, sender, receiver, book)
+            own = await self.library.own_ids(receiver.id, [row.dedup_key])
+            return await self.info(row, sender, receiver, book, own.get(row.dedup_key) == book.id)
 
     async def accept(
         self, receiver: User, recommendation: UUID, status: BookStatus
@@ -113,6 +117,6 @@ class RecommendationService:
                 if status == BookStatus.READING:
                     LibraryService.transition(entry, status.value)
             return RecommendationResult(
-                recommendation=self.info(row, sender, receiver, book),
-                library_item=LibraryService.item(own, entry),
+                recommendation=await self.info(row, sender, receiver, book, own.id == book.id),
+                library_item=await self.books.item(own, entry),
             )

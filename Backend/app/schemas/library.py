@@ -54,6 +54,16 @@ class MatchedUpload(MatchRequest, ImportState):
     matched_book_id: UUID
 
 
+class Cover(ApiModel):
+    thumbnail_url: str
+    full_url: str
+
+    @classmethod
+    def links(cls, bid: UUID) -> "Cover":
+        url = f"/api/v1/books/{bid}/cover?size="
+        return cls(thumbnail_url=url + "thumbnail", full_url=url + "full")
+
+
 class BookSummary(ApiModel):
     book_id: UUID
     title: str
@@ -62,7 +72,7 @@ class BookSummary(ApiModel):
     translator: str | None
     publication_year: int | None
     is_published: bool
-    cover: None = None
+    cover: Cover | None = None
     source_url: str | None
     attribution: str | None
 

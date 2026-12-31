@@ -4,12 +4,21 @@ from sqlalchemy import delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Book, BookContent, CatalogBook, Recommendation, User, UserBook
+from app.models import (
+    Book,
+    BookContent,
+    BookCover,
+    CatalogBook,
+    Recommendation,
+    User,
+    UserBook,
+)
 
 
 class LibraryRepository:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
+        self.removed_covers: list[BookCover] = []
 
     async def lock_owner(self, user_id: UUID) -> None:
         await self.session.scalar(
@@ -154,6 +163,7 @@ class LibraryRepository:
         await self.session.scalar(
             select(Book.id).where(Book.id == book_id).with_for_update()
         )
+        cover = await self.session.get(BookCover, book_id)
         cid = await self.session.scalar(
             delete(Book).where(
                 ~select(CatalogBook.book_id).where(CatalogBook.book_id == book_id).exists(),
@@ -163,6 +173,8 @@ class LibraryRepository:
             ).returning(Book.content_id)
         )
         if cid is not None:
+            if cover is not None:
+                self.removed_covers.append(cover)
             await self.session.scalar(
                 select(BookContent.id).where(BookContent.id == cid).with_for_update()
             )

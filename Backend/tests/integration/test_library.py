@@ -2,6 +2,7 @@ import asyncio
 import json
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 from uuid import UUID, uuid4
@@ -12,6 +13,7 @@ from alembic import command
 from alembic.config import Config
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from PIL import Image
 from sqlalchemy import delete, select
 
 from app.catalog import run
@@ -19,8 +21,18 @@ from app.core.config import Settings
 from app.core.security import create_access_token
 from app.domain.dedup import content_hash
 from app.main import create_app
-from app.models import Book, BookContent, CatalogBook, Recommendation, User, UserBook
+from app.models import (
+    Book,
+    BookContent,
+    BookCover,
+    CatalogBook,
+    Recommendation,
+    User,
+    UserBook,
+)
+from app.repositories.catalog import CatalogRepository
 from app.repositories.library import LibraryRepository
+from app.services.catalog import CatalogService
 
 URL = "/api/v1/me/library"
 
@@ -882,13 +894,16 @@ async def test_catalog_lifetime(
         assert await session.get(BookContent, cid) is None
 
 
+@pytest.mark.parametrize("kind", ["provider", "fallback", "missing", "no_rights"])
 async def test_catalog_batch(
-    app: FastAPI, client: AsyncClient, settings: Settings, tmp_path: Path
+    app: FastAPI, client: AsyncClient, settings: Settings, tmp_path: Path,
+    users: tuple[UUID, UUID], kind: str, png: bytes
 ) -> None:
     title = uuid4().hex
     source = dict(
         title=title,
         file="book.epub",
+        cover_file="provider.png",
         authors=[{"name": "Толстой"}],
         translator=None,
         publication_year=1900,
@@ -897,12 +912,17 @@ async def test_catalog_batch(
         rights=dict(
             confirmed=True,
             text="internal",
+            provider_cover=kind != "no_rights",
+            embedded_cover=kind in ("fallback", "provider"),
             translation="Нет",
             illustrations="Нет",
             attribution="Автор",
         ),
     )
+    if kind == "provider":
+        (tmp_path / "provider.png").write_bytes(png)
     with ZipFile(tmp_path / "book.epub", "w") as archive:
+        archive.writestr("image.png", png if kind != "provider" else b"invalid")
         archive.writestr("mimetype", "application/epub+zip")
         archive.writestr(
             "META-INF/container.xml",
@@ -910,7 +930,8 @@ async def test_catalog_batch(
         )
         archive.writestr(
             "p.opf",
-            '<package><manifest><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/></spine></package>',
+            '<package><manifest><item id="pic" properties="cover-image" href="image.png"/>'
+            '<item id="a" href="a.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/></spine></package>',
         )
         archive.writestr(
             "a.xhtml", "<html><body><h1>Начало</h1><p>Текст главы</p></body></html>"
@@ -931,6 +952,14 @@ async def test_catalog_batch(
             and item["attribution"] == "Автор"
         )
         assert "internal" not in result.text
+        assert private["cover"] is None
+        if kind in ("missing", "no_rights"):
+            assert item["cover"] is None
+        else:
+            url = item["cover"]["full_url"]
+            assert (await client.get(url, headers=headers(app, users[1]))).content == png
+            path = url.split("?")[0]
+            assert (await client.put(path, files={"file": ("file.png", png)})).status_code == 404
         async with app.state.session_factory() as session:
             own = await session.get(Book, UUID(private["book_id"]))
             public = await session.get(Book, UUID(item["book_id"]))
@@ -940,10 +969,10 @@ async def test_catalog_batch(
         async with app.state.session_factory.begin() as session:
             ids = select(Book.id).where(Book.title == title)
             await session.execute(delete(UserBook).where(UserBook.book_id.in_(ids)))
-            await session.execute(
-                delete(CatalogBook).where(CatalogBook.book_id.in_(ids))
-            )
-            await session.execute(delete(Book).where(Book.title == title))
+            public_ids = list(await session.scalars(ids))
+        async with app.state.session_factory() as session:
+            for bid in public_ids:
+                await CatalogService(CatalogRepository(session), settings.media_root).remove(bid)
 
 
 async def test_matching_import(
@@ -995,3 +1024,127 @@ async def test_translations(
     page = (await client.get(URL + "?status=reading", headers=other)).json()
     assert page["total"] == 2 and page["items"][1]["progress"] == 0.4
     assert (await client.get(URL + "/current")).status_code == 404
+
+
+async def test_personal_cover(
+    app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient, png: bytes
+) -> None:
+    book = (await client.post(URL, json=payload())).raise_for_status().json()
+    assert book["cover"] is None
+    bid = book["book_id"]
+    path = f"/api/v1/books/{bid}/cover"
+    other = headers(app, users[1])
+    files = {"file": ("file.txt", png, "text/plain")}
+    assert (await client.get(path)).status_code == 404
+    broken = await client.put(path, files={"file": ("a.png", png[:30])})
+    assert broken.status_code == 422
+    results = await asyncio.gather(*(client.put(path, files=files) for _ in range(2)))
+    links = results[0].raise_for_status().json()
+    replacement = BytesIO()
+    Image.new("RGB", (12, 12)).save(replacement, format="JPEG")
+    conflict = await client.put(path, files={"file": ("other.jpg", replacement.getvalue())})
+    assert conflict.status_code == 409 and conflict.json()["error"]["code"] == "cover_exists"
+    assert results[1].raise_for_status().json() == links
+    assert (await client.get(URL + "/current")).json()["cover"] == links
+    assert (await client.get(links["full_url"])).content == png
+    assert (await client.get(links["thumbnail_url"])).headers[
+        "content-type"
+    ] == "image/png"
+    assert (await client.get(path + "?size=small")).status_code == 422
+    assert (await client.get(path, headers=other)).status_code == 404
+    shelf = f"/api/v1/users/{users[0]}/library?status=reading"
+    assert (await client.get(shelf, headers=other)).json()["items"][0]["cover"] is None
+    async with app.state.session_factory() as session:
+        cover = await session.get(BookCover, UUID(bid))
+        root = app.state.settings.media_root
+        paths = [root / cover.full_path, root / cover.thumbnail_path]
+        assert all(f.is_file() for f in paths)
+        assert (await client.get("/media/" + cover.full_path)).status_code == 404
+        assert (
+            await client.get("/media/avatars/%2e%2e/" + cover.full_path)
+        ).status_code == 404
+    with patch.object(
+        LibraryRepository, "delete_unreferenced", side_effect=RuntimeError()
+    ):
+        assert (await client.delete(f"{URL}/{bid}")).status_code == 500
+    assert all(f.is_file() for f in paths)
+    (await client.delete(f"{URL}/{bid}")).raise_for_status()
+    assert not any(f.exists() for f in paths)
+
+
+async def test_file_cover_requires_acceptance(
+    app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient, png: bytes
+) -> None:
+    await befriend(app, users, client)
+    other = headers(app, users[1])
+    sent = (
+        await client.post(RECS, json={"receiver_id": str(users[1]), "book": payload()})
+    ).json()
+    bid = sent["book"]["book_id"]
+    path = f"/api/v1/books/{bid}/cover"
+    files = {"file": ("a.png", png)}
+    links = (await client.put(path, files=files)).raise_for_status().json()
+    assert (await client.get(path)).status_code == 404
+    assert (await client.get(path, headers=other)).status_code == 404
+    page = (await client.get(RECS + "/incoming", headers=other)).json()
+    assert page["items"][0]["book"]["cover"] is None
+    answer = await client.post(f"{RECS}/{sent['id']}/start", headers=other)
+    assert answer.json()["library_item"]["cover"] == links
+    assert (await client.get(path, headers=other)).status_code == 200
+    assert (await client.put(path, headers=other, files=files)).status_code == 404
+    await client.delete(f"{URL}/{bid}", headers=other)
+    assert (await client.get(path, headers=other)).status_code == 404
+
+
+async def test_missing_cover_file(
+    app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient, png: bytes
+) -> None:
+    bid = UUID((await client.post(URL, json=payload())).json()["book_id"])
+    path = f"/api/v1/books/{bid}/cover"
+    root = app.state.settings.media_root / "covers"
+    root.mkdir(exist_ok=True)
+    full = root / uuid4().hex
+    thumb = root / uuid4().hex
+    try:
+        async with app.state.session_factory.begin() as session:
+            session.add(
+                BookCover(
+                    book_id=bid,
+                    full_path=f"covers/{full.name}",
+                    thumbnail_path=f"covers/{thumb.name}",
+                    mime_type="image/png",
+                )
+            )
+        assert (await client.get(path)).status_code == 404
+        assert (await client.get(URL + "/current")).json()["cover"] is None
+        full.write_bytes(png)
+        thumb.write_bytes(png)
+        assert (
+            await client.get(path, headers=headers(app, users[1]))
+        ).status_code == 404
+        assert (await client.get(path)).content == png
+        assert (await client.get(URL + "/current")).json()["cover"][
+            "full_url"
+        ] == path + "?size=full"
+        assert (await client.get("/media/covers/" + full.name)).status_code == 404
+        client.headers.pop("authorization")
+        assert (await client.get(path)).status_code == 401
+    finally:
+        full.unlink(missing_ok=True)
+        thumb.unlink(missing_ok=True)
+
+
+async def test_cover_upload_validation(
+    app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient, png: bytes
+) -> None:
+    bid = (await client.post(URL, json=payload())).json()["book_id"]
+    path = f"/api/v1/books/{bid}/cover"
+    files = {"file": ("file.png", png)}
+    assert (await client.put(path, files=files, headers=headers(app, users[1]))).status_code == 404
+    assert (await client.put(path, files=files, data={"extra": "no"})).status_code == 422
+    assert (await client.put(path, files={"photo": ("image.png", png)})).status_code == 422
+    response = await client.put(path, files={"file": ("x", b"x" * (5 * 1024**2 + 1))})
+    assert response.status_code == 413 and response.json()["error"]["code"] == "cover_too_large"
+    assert (await client.get(path + "?size=invalid")).status_code == 422
+    client.headers.pop("authorization")
+    assert (await client.put(path, files=files)).status_code == 401

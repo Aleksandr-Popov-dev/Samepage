@@ -5,12 +5,20 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
-from app.domain.errors import DomainError, ErrorCode, LibraryBookNotFound, RecommendationForbidden
+from app.domain.errors import (
+    DomainError,
+    ErrorCode,
+    LibraryBookNotFound,
+    RecommendationForbidden,
+)
 from app.schemas.common import ErrorDetail, ErrorResponse
 
 logger = logging.getLogger(__name__)
 
 DOMAIN_ERRORS = {
+    ErrorCode.COVER_TOO_LARGE: (413, "Обложка слишком большая"),
+    ErrorCode.COVER_EXISTS: (409, "Обложка уже существует"),
+    ErrorCode.VALIDATION_ERROR: (422, "Некорректные данные запроса"),
     ErrorCode.RECOMMENDATION_NOT_FOUND: (404, "Рекомендация не найдена"),
     ErrorCode.RECOMMENDATION_ALREADY_HANDLED: (409, "Рекомендация уже обработана"),
     ErrorCode.RECOMMENDATION_ALREADY_PENDING: (

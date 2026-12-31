@@ -5,6 +5,7 @@ from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.models.book_cover import BookCover
 from app.models.catalog_book import CatalogBook
 
 
@@ -16,6 +17,7 @@ class Book(Base):
     )
     translator: Mapped[str | None] = mapped_column(Text)
     publication_year: Mapped[int | None]
+    cover: Mapped[BookCover | None] = relationship(lazy="joined", viewonly=True)
     catalog: Mapped[CatalogBook | None] = relationship(lazy="joined", viewonly=True)
     id: Mapped[UUID] = mapped_column(primary_key=True)
     title: Mapped[str] = mapped_column(String(500))

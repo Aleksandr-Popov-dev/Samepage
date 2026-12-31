@@ -6,8 +6,15 @@ from app.models import FriendRequest, User
 from app.repositories.friends import FriendsRepository
 from app.repositories.library import LibraryRepository
 from app.schemas.common import Page
-from app.schemas.friends import FriendBook, FriendInfo, RequestInfo, RequestQuery, UserProfile
+from app.schemas.friends import (
+    FriendBook,
+    FriendInfo,
+    RequestInfo,
+    RequestQuery,
+    UserProfile,
+)
 from app.services.auth import AuthService
+from app.services.covers import cleanup
 
 
 class FriendsService:
@@ -120,3 +127,4 @@ class FriendsService:
             library = LibraryRepository(self.repository.session)
             for book_id in sorted(affected):
                 await library.delete_unreferenced(book_id)
+        await cleanup(self.auth.settings.media_root, library.removed_covers)

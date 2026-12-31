@@ -18,10 +18,13 @@ class Rights(ApiModel):
     translation: Text
     illustrations: Text
     attribution: Text
+    provider_cover: StrictBool = False
+    embedded_cover: StrictBool = False
 
 
 class Publication(ApiModel):
     file: Text
+    cover_file: Text | None = None
     title: Text = Field(max_length=500)
     authors: list[Author] = Field(min_length=1)
     translator: Text | None

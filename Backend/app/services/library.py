@@ -1,4 +1,6 @@
+import asyncio
 from datetime import UTC, datetime
+from pathlib import Path
 from uuid import UUID
 
 from app.domain.book_status import BookStatus
@@ -12,6 +14,7 @@ from app.schemas.library import (
     BookContentResponse,
     BookModel,
     BookSummary,
+    Cover,
     LibraryItem,
     LibraryQuery,
     LibraryUpload,
@@ -23,10 +26,12 @@ from app.schemas.library import (
     StatusUpdate,
     UploadResult,
 )
+from app.services.covers import cleanup
 
 
 class LibraryService:
-    def __init__(self, repository: LibraryRepository) -> None:
+    def __init__(self, repository: LibraryRepository, root: Path | None = None) -> None:
+        self.root = root
         self.repository = repository
 
     async def list_entries(
@@ -44,13 +49,13 @@ class LibraryService:
                 own = await self.repository.own_ids(viewer, [e.dedup_key for _, e in rows])
                 return Page[OtherLibraryItem](
                     items=[OtherLibraryItem(
-                        **self.item(book, entry).model_dump(),
+                        **(await self.item(book, entry, own.get(entry.dedup_key) == book.id)).model_dump(),
                         own_book_id=own.get(entry.dedup_key),
                     ) for book, entry in rows],
                     total=total, limit=query.limit, offset=query.offset,
                 )
             return Page[LibraryItem](
-                items=[self.item(*row) for row in rows], total=total,
+                items=[await self.item(*row) for row in rows], total=total,
                 limit=query.limit, offset=query.offset,
             )
 
@@ -61,7 +66,7 @@ class LibraryService:
             )
             if current is None:
                 raise DomainError(ErrorCode.NO_CURRENT_BOOK)
-            return self.item(*current)
+            return await self.item(*current)
 
     async def book_content(self, user_id: UUID, book_id: UUID) -> BookContentResponse:
         async with self.repository.session.begin():
@@ -138,7 +143,7 @@ class LibraryService:
             else:
                 book, key, existing = await self.resolve(user_id, body)
             if existing:
-                return self._result(book, existing, duplicate=True)
+                return await self._result(book, existing, duplicate=True)
 
             entry = UserBook(
                 user_id=user_id,
@@ -149,16 +154,21 @@ class LibraryService:
                 updated_at=body.updated_at,
             )
             await self.repository.save(entry)
-            return self._result(book, entry, duplicate=False)
+            return await self._result(book, entry, duplicate=False)
 
-    @classmethod
-    def _result(cls, book: Book, entry: UserBook, duplicate: bool) -> UploadResult:
-        return UploadResult(**cls.item(book, entry).model_dump(), duplicate=duplicate)
+    async def _result(self, book: Book, entry: UserBook, duplicate: bool) -> UploadResult:
+        return UploadResult(**(await self.item(book, entry)).model_dump(), duplicate=duplicate)
 
-    @staticmethod
-    def summary(book: Book) -> BookSummary:
+    async def summary(self, book: Book, owns: bool = False) -> BookSummary:
         catalog = book.catalog
+        visible = owns or (catalog and catalog.is_published)
+        links = None
+        if visible and book.cover and self.root:
+            paths = [self.root / book.cover.full_path, self.root / book.cover.thumbnail_path]
+            if await asyncio.to_thread(lambda: all(path.is_file() for path in paths)):
+                links = Cover.links(book.id)
         return BookSummary(
+            cover=links,
             book_id=book.id, title=book.title, author=book.author, language=book.language,
             translator=book.translator, publication_year=book.publication_year,
             is_published=bool(catalog and catalog.is_published),
@@ -166,10 +176,9 @@ class LibraryService:
             attribution=catalog.rights.get("attribution") if catalog else None,
         )
 
-    @classmethod
-    def item(cls, book: Book, entry: UserBook) -> LibraryItem:
+    async def item(self, book: Book, entry: UserBook, owns: bool = True) -> LibraryItem:
         return LibraryItem(
-            **cls.summary(book).model_dump(),
+            **(await self.summary(book, owns)).model_dump(),
             created_at=entry.created_at,
             status=entry.status,
             progress=entry.progress,
@@ -187,7 +196,7 @@ class LibraryService:
             entry.status = body.status
             entry.progress = 1.0 if body.status == BookStatus.FINISHED else body.progress
             entry.updated_at = body.updated_at
-            return self.item(book, entry)
+            return await self.item(book, entry)
 
     async def update_status(
         self, user_id: UUID, book_id: UUID, body: StatusUpdate
@@ -198,7 +207,7 @@ class LibraryService:
                 raise LibraryBookNotFound()
             book, entry = result
             self.transition(entry, body.status)
-            return self.item(book, entry)
+            return await self.item(book, entry)
 
     @staticmethod
     def transition(entry: UserBook, status: str) -> None:
@@ -226,7 +235,7 @@ class LibraryService:
             if existing is not None:
                 own_book, entry = existing
                 self.transition(entry, body.status)
-                return self.item(own_book, entry), False
+                return await self.item(own_book, entry), False
             published = await self.repository.published(original.dedup_key)
             if published is None or published.id != book.id:
                 raise DomainError(ErrorCode.BOOK_NOT_FOUND)
@@ -235,7 +244,7 @@ class LibraryService:
                 status=body.status, progress=0.0, updated_at=datetime.now(UTC),
             )
             await self.repository.save(entry)
-            return self.item(book, entry), True
+            return await self.item(book, entry), True
 
     async def delete_book(self, user_id: UUID, book_id: UUID) -> None:
         async with self.repository.session.begin():
@@ -243,3 +252,5 @@ class LibraryService:
             if not await self.repository.remove_entry(user_id, book_id):
                 raise LibraryBookNotFound()
             await self.repository.delete_unreferenced(book_id)
+        if self.root is not None:
+            await cleanup(self.root, self.repository.removed_covers)
