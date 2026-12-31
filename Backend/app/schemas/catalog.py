@@ -42,3 +42,8 @@ class CatalogQuery(Pagination):
 
 class CatalogItem(BookSummary):
     library_item: LibraryItem | None
+
+
+class CatalogFeeds(ApiModel):
+    favorite_authors: list[CatalogItem]
+    friends_reading: list[CatalogItem]

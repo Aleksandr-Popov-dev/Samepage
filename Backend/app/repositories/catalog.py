@@ -2,7 +2,7 @@ from uuid import UUID
 
 from sqlalchemy import case, func, select
 
-from app.models import Book, CatalogBook, UserBook
+from app.models import Book, CatalogBook, FriendRequest, UserBook
 from app.repositories.library import LibraryRepository
 
 
@@ -52,3 +52,66 @@ class CatalogRepository(LibraryRepository):
             .where(UserBook.user_id == user, UserBook.dedup_key.in_(keys))
         )
         return {entry.dedup_key: (book, entry) for book, entry in rows}
+
+    async def author_index(self, user: UUID) -> list[tuple[UUID, str, list, bool]]:
+        reading = select(UserBook.dedup_key).where(
+            UserBook.user_id == user, UserBook.status == "reading"
+        )
+        query = (
+            select(
+                Book.id,
+                Book.author,
+                CatalogBook.authors,
+                CatalogBook.dedup_key.in_(reading),
+            )
+            .join(CatalogBook)
+            .where(CatalogBook.is_published)
+        )
+        return list((await self.session.execute(query)).tuples())
+
+    async def reading_authors(self, user: UUID) -> list[tuple[str, list]]:
+        query = (
+            select(Book.author, CatalogBook.authors)
+            .join(UserBook, UserBook.book_id == Book.id)
+            .outerjoin(CatalogBook, CatalogBook.dedup_key == UserBook.dedup_key)
+            .where(UserBook.user_id == user, UserBook.status == "reading")
+        )
+        return list((await self.session.execute(query)).tuples())
+
+    async def favorites(self, ids: list[UUID], current: list[UUID]) -> list[Book]:
+        query = (
+            select(Book)
+            .join(CatalogBook)
+            .where(CatalogBook.is_published, Book.id.in_(ids))
+            .order_by(Book.id.in_(current), func.lower(Book.title), Book.id)
+            .limit(20)
+        )
+        return list(await self.session.scalars(query))
+
+    async def friends_reading(self, user: UUID) -> list[Book]:
+        sender, receiver = FriendRequest.sender_id, FriendRequest.receiver_id
+        friends = select(case((sender == user, receiver), else_=sender)).where(
+            FriendRequest.status == "accepted", (sender == user) | (receiver == user)
+        )
+        # Выбираем последнюю запись до проверки доступности публикации.
+        latest = (
+            select(UserBook.dedup_key, UserBook.updated_at)
+            .where(UserBook.user_id.in_(friends), UserBook.status == "reading")
+            .distinct(UserBook.user_id)
+            .order_by(UserBook.user_id, UserBook.updated_at.desc(), UserBook.id.desc())
+            .subquery()
+        )
+        activity = (
+            select(latest.c.dedup_key, func.max(latest.c.updated_at).label("last_read"))
+            .group_by(latest.c.dedup_key)
+            .subquery()
+        )
+        query = (
+            select(Book)
+            .join(CatalogBook)
+            .join(activity, activity.c.dedup_key == CatalogBook.dedup_key)
+            .where(CatalogBook.is_published)
+            .order_by(activity.c.last_read.desc(), Book.id)
+            .limit(20)
+        )
+        return list(await self.session.scalars(query))

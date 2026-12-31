@@ -53,3 +53,11 @@ async def test_empty_search(tmp_path: Path) -> None:
     result = await CatalogService(repo, tmp_path).search(uuid4(), CatalogQuery(q=" ЁЖ "))
     repo.search.assert_awaited_once_with("еж", 20, 0)
     assert result.items == []
+
+
+def test_author_groups() -> None:
+    assert CatalogService.author_groups("  ", []) == []
+    assert CatalogService.author_groups(" А Б ", None) == [{"а б"}]
+    assert CatalogService.author_groups("", [
+        {"name": "А", "aliases": ["П"]}, {"name": "Б"}
+    ]) == [{"а", "п"}, {"б"}]

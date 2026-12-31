@@ -9,7 +9,7 @@ from app.domain.epub import read_epub
 from app.models import Book, BookContent, CatalogBook
 from app.repositories.catalog import CatalogRepository
 from app.repositories.covers import CoverRepository
-from app.schemas.catalog import CatalogItem, CatalogQuery, Publication
+from app.schemas.catalog import CatalogFeeds, CatalogItem, CatalogQuery, Publication
 from app.schemas.common import Page
 from app.schemas.library import BookModel
 from app.services.covers import CoverService, cleanup
@@ -145,4 +145,49 @@ class CatalogService:
                 total=total,
                 limit=query.limit,
                 offset=query.offset,
+            )
+
+    @staticmethod
+    def author_groups(author: str, credits: list | None) -> list[set[str]]:
+        if not credits:
+            return [{author.strip().lower()}] if author.strip() else []
+        return [
+            {
+                name.strip().lower()
+                for name in [a["name"], *a.get("aliases", [])]
+                if name.strip()
+            }
+            for a in credits
+        ]
+
+    async def feeds(self, user: UUID) -> CatalogFeeds:
+        async with self.repo.session.begin():
+            names: set[str] = set()
+            for author, credits in await self.repo.reading_authors(user):
+                names.update(*self.author_groups(author, credits))
+            favorites = []
+            if names:
+                index = await self.repo.author_index(user)
+                books = {}
+                aliases: dict[str, set[str]] = {}
+                current = []
+                for bid, author, credits, reading in index:
+                    groups = self.author_groups(author, credits)
+                    books[bid] = set().union(*groups)
+                    for group in groups:
+                        for name in group:
+                            aliases.setdefault(name, set()).update(group)
+                    if reading:
+                        current.append(bid)
+                pending = names.copy()
+                while pending:
+                    linked = aliases.get(pending.pop(), set()) - names
+                    pending.update(linked)
+                    names.update(linked)
+                ids = [bid for bid, authors in books.items() if names & authors]
+                favorites = await self.repo.favorites(ids, current)
+            friends = await self.repo.friends_reading(user)
+            return CatalogFeeds(
+                favorite_authors=await self.items(user, favorites),
+                friends_reading=await self.items(user, friends),
             )

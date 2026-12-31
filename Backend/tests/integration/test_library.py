@@ -26,6 +26,7 @@ from app.models import (
     BookContent,
     BookCover,
     CatalogBook,
+    FriendRequest,
     Recommendation,
     User,
     UserBook,
@@ -1187,3 +1188,33 @@ async def test_catalog_search(
         assert (await client.get(url, params=params)).json()["items"] == []
     client.headers.pop("authorization")
     assert (await client.get(url, params=q)).status_code == 401
+
+
+async def test_catalog_feeds(
+    app: FastAPI, users: tuple[UUID, UUID], client: AsyncClient
+) -> None:
+    url = "/api/v1/catalog/feeds"
+    other = headers(app, users[1])
+
+    async def feeds() -> dict:
+        return (await client.get(url, headers=other)).raise_for_status().json()
+
+    assert await feeds() == {"favorite_authors": [], "friends_reading": []}
+    first = await publish_test_book(app, client, "А", "П")
+    second = await publish_test_book(app, client, "Б", "А, Б")
+    await publish_test_book(app, client, "В", "Б")
+    async with app.state.session_factory.begin() as session:
+        book = await session.get(CatalogBook, second)
+        book.authors = [{"name": "А", "aliases": ["П"]}, {"name": "Б"}]
+        session.add(FriendRequest(sender_id=users[0], receiver_id=users[1], status="accepted"))
+    assert [b["title"] for b in (await feeds())["friends_reading"]] == ["В"]
+    await client.post(URL, json=dict(payload(), title="А", author="П"), headers=other)
+    items = (await feeds())["favorite_authors"]
+    assert [b["title"] for b in items] == ["Б", "А"]
+    assert items[1]["library_item"]["book_id"] == str(first)
+    await publish_test_book(app, client, "Г", "П", False)
+    assert (await feeds())["friends_reading"] == []
+    await publish_test_book(app, client, "Д", "П")
+    assert [b["title"] for b in (await feeds())["friends_reading"]] == ["Д"]
+    (await client.delete(f"/api/v1/friends/{users[1]}")).raise_for_status()
+    assert (await feeds())["friends_reading"] == []
