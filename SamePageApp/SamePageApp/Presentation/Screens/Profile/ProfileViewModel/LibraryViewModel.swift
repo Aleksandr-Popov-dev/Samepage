@@ -13,6 +13,7 @@ final class LibraryViewModel: ObservableObject {
 
     @Published private(set) var menu: LibraryItem?
     @Published private(set) var performing: UUID?
+    @Published private(set) var returnTo: UUID?
     @Published private(set) var actionError: String?
 
     var items: [LibraryItem] { sections[section.status] ?? [] }
@@ -62,6 +63,7 @@ final class LibraryViewModel: ObservableObject {
     }
 
     func reset() {
+        returnTo = nil
         menu = nil
         performing = nil
         actionError = nil
@@ -84,6 +86,8 @@ final class LibraryViewModel: ObservableObject {
     func perform(_ action: LibraryAction, reader: BookViewModel, main: MainViewModel) async {
         guard performing == nil, let item = menu else { return }
         let current = generation
+        returnTo = nil
+        let index = items.firstIndex { $0.id == item.id }
         performing = item.id
         actionError = nil
         menu = nil
@@ -118,6 +122,9 @@ final class LibraryViewModel: ObservableObject {
                 guard current == generation else { return }
                 if let localID { reader.applyLibraryStatus(status, localID: localID) }
                 apply(updated)
+            }
+            if let index, !items.isEmpty, !items.contains(where: { $0.id == item.id }) {
+                returnTo = items[min(index, items.count - 1)].id
             }
         } catch {
             if current == generation && (error is CancellationError) == false { actionError = message(error) }

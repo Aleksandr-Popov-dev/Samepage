@@ -165,3 +165,32 @@ extension LibraryActionTests {
         #expect(try await local.load()?.book == book)
     }
 }
+
+#if DEBUG
+extension LibraryActionTests {
+    @Test
+    func returnsToNearestRemainingBook() async throws {
+        let (library, reader) = await models { request in
+            let url = try #require(request.url)
+            let response = try #require(HTTPURLResponse(
+                url: url, statusCode: 204, httpVersion: nil, headerFields: nil
+            ))
+            return (Data(), response)
+        }
+        let main = MainViewModel()
+        main.select(.profile)
+        let rows = ["А", "Б", "В"].map {
+            LibraryItem(id: UUID(), title: $0, author: "", language: "ru",
+                        status: .reading, progress: 0.1, updatedAt: .now)
+        }
+        library.configurePreview(items: rows, loading: false, error: nil)
+        for (index, next) in [(1, rows[2].id), (2, rows[0].id), (0, nil)] {
+            library.present(rows[index])
+            await library.perform(.delete, reader: reader, main: main)
+            #expect(library.returnTo == next)
+            #expect(library.menu == nil && library.actionError == nil)
+        }
+        #expect(library.items.isEmpty && library.section == .reading)
+    }
+}
+#endif

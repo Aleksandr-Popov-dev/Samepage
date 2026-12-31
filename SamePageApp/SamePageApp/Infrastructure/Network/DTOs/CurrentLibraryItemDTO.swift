@@ -1,6 +1,8 @@
 import Foundation
 
 struct CurrentLibraryItemDTO: Decodable {
+    var isPublished: Bool?
+    var ownBookId: UUID?
     var sourceUrl: String?
     var attribution: String?
     var cover: BookCover?

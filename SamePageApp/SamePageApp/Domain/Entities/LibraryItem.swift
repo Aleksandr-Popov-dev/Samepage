@@ -13,6 +13,9 @@ nonisolated struct LibraryItem: Identifiable, Equatable, Sendable {
     var translator: String?
     var publicationYear: Int?
     var createdAt: Date?
+    var isPublished = false
+    var ownBookID: UUID?
+    var canTakeFromProfile: Bool { isPublished || ownBookID != nil }
     var source: URL?
     var attribution: String?
     var showEdition = false

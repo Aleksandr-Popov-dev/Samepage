@@ -82,6 +82,7 @@ struct LibraryShelfView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(performing != nil || loading)
+                    .id(item.id)
                     .accessibilityIdentifier("library-" + item.id.uuidString)
                 }
             }

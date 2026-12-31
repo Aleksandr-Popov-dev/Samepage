@@ -11,10 +11,18 @@ struct OtherProfileTests {
         let sessions = SessionService(storage: SessionStorageStub(session), refresh: AuthRepository.refresh)
         let target = UUID()
         var offline = true
+        var removed = false
+        let bookID = UUID()
+        var granted = false
         let client = APIClient(baseURL: "https://example.com", sessions: sessions) { request in
             if offline { throw URLError(.notConnectedToInternet) }
             let url = try #require(request.url)
             let json: String
+            if request.httpMethod == "POST" {
+                removed = true
+                return (Data(#"{"error":{"code":"book_not_found","message":"Книга не найдена"}}"#.utf8),
+                        try #require(HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: nil)))
+            }
             if url.path == "/users/\(target)" {
                 json = """
                 {"user":{"id":"\(target)","username":"reader","full_name":"Иван","avatar_url":null},
@@ -24,8 +32,10 @@ struct OtherProfileTests {
                 #expect(url.path == "/users/\(target)/library")
                 let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
                 let status = try #require(query?.first { $0.name == "status" }?.value)
-                json = """
-                {"items":[{"book_id":"\(UUID())","title":"Книга","author":"","language":"ru",
+                let own = granted ? "\"\(bookID)\"" : "null"
+                json = removed ? #"{"items":[],"total":0,"limit":100,"offset":0}"# : """
+                {"items":[{"book_id":"\(bookID)","title":"Книга","author":"","language":"ru",
+                "own_book_id":\(own),"is_published":false,
                 "status":"\(status)","progress":0.43,"updated_at":"2026-01-01T10:00:00Z"}],"total":1,"limit":100,"offset":0}
                 """
             }
@@ -47,6 +57,24 @@ struct OtherProfileTests {
         #expect(model.error == nil && model.sections.count == 3)
         #expect(model.profile?.currentBook?.percent == 43)
         #expect(model.sections[.reading]?.first?.percent == model.profile?.currentBook?.percent)
+        let restricted = try #require(model.sections[.reading]?.first)
+        #expect(!restricted.canTakeFromProfile)
+        let dependencies = AppDependencies()
+        let main = MainViewModel()
+        let reader = dependencies.makeBookViewModel()
+        let library = dependencies.makeLibraryViewModel()
+        model.present(restricted)
+        await model.take(.postponed, reader: reader, main: main, library: library)
+        #expect(!removed)
+        model.present(nil)
+        granted = true
+        await model.refresh(viewer: session.user.id, target: target)
+        let available = try #require(model.sections[.reading]?.first)
+        #expect(available.canTakeFromProfile)
+        model.present(available)
+        await model.take(.postponed, reader: reader, main: main, library: library)
+        #expect(removed && model.sections[.reading]?.isEmpty == true)
+        #expect(model.actionError == "Книга больше недоступна")
         model.reset()
         #expect(model.profile == nil && model.sections.isEmpty)
     }

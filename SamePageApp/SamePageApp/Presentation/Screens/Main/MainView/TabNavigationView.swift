@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct TabNavigationView: View {
+    @EnvironmentObject private var library: LibraryViewModel
     @EnvironmentObject private var auth: AuthViewModel
     @EnvironmentObject private var folder: FolderUploadViewModel
     @EnvironmentObject private var invitations: FriendsViewModel
@@ -64,40 +65,45 @@ struct TabNavigationView: View {
     }
 
     private func scrollContent(_ route: AccountRoute) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                header(route)
-                switch route {
-                case .friends:
-                    FriendsView(notifications: false)
-                case .notifications:
-                    FriendsView(notifications: true)
-                case .person(let target):
-                    if let viewer = auth.session?.user.id {
-                        OtherProfileView(navigation: viewModel, viewer: viewer, target: target)
-                            .task(id: target) { await other.refresh(viewer: viewer, target: target) }
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    header(route)
+                    switch route {
+                    case .friends:
+                        FriendsView(notifications: false)
+                    case .notifications:
+                        FriendsView(notifications: true)
+                    case .person(let target):
+                        if let viewer = auth.session?.user.id {
+                            OtherProfileView(navigation: viewModel, viewer: viewer, target: target)
+                                .task(id: target) { await other.refresh(viewer: viewer, target: target) }
+                        }
+                    case .profile:
+                        profile
                     }
-                case .profile:
-                    profile
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 22).padding(.vertical, 16)
+                .padding(.bottom, Theme.panelClearance)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 22).padding(.vertical, 16)
-            .padding(.bottom, Theme.panelClearance)
+            .background(AccountBackground())
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .scrollPosition(Binding(
+                get: { viewModel.position(for: route) },
+                set: { viewModel.setPosition($0, for: route) }
+            ))
+            .onAppear { viewModel.restorePosition(for: route) }
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top
+            } action: { _, offset in
+                viewModel.rememberOffset(offset, for: route)
+            }
+            .toolbar(.hidden, for: .navigationBar)
+            .onChange(of: library.returnTo) { _, target in
+                if route == .profile, let target { proxy.scrollTo(target) }
+            }
         }
-        .background(AccountBackground())
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .scrollPosition(Binding(
-            get: { viewModel.position(for: route) },
-            set: { viewModel.setPosition($0, for: route) }
-        ))
-        .onAppear { viewModel.restorePosition(for: route) }
-        .onScrollGeometryChange(for: CGFloat.self) { geometry in
-            geometry.contentOffset.y + geometry.contentInsets.top
-        } action: { _, offset in
-            viewModel.rememberOffset(offset, for: route)
-        }
-        .toolbar(.hidden, for: .navigationBar)
     }
 
     private func header(_ route: AccountRoute) -> some View {

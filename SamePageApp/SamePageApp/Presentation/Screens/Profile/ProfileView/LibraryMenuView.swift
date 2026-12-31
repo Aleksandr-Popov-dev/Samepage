@@ -16,7 +16,7 @@ struct LibraryMenuView: View {
                     .accessibilityIdentifier("mark-finished")
             }
             if item.status != .postponed {
-                Button("Отложенное", systemImage: "bookmark") { perform(.status(.postponed)) }
+                Button("В отложенное", systemImage: "clock") { perform(.status(.postponed)) }
                     .accessibilityIdentifier("mark-postponed")
             }
             Button("Удалить", systemImage: "trash", role: .destructive) {

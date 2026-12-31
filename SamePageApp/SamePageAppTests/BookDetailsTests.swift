@@ -33,3 +33,20 @@ struct BookDetailsTests {
     }
     #endif
 }
+
+extension BookDetailsTests {
+    @Test
+    func accessDependsOnPublicationOrPersonalEntry() {
+        var item = LibraryItem(id: UUID(), title: "Текст", author: "", language: "ru",
+                               status: .reading, progress: 0.67, updatedAt: .now)
+        #expect(!item.canTakeFromProfile)
+        item.isPublished = true
+        #expect(item.canTakeFromProfile)
+        item.isPublished = false
+        item.ownBookID = UUID()
+        #expect(item.canTakeFromProfile)
+        #expect(BookDetails(item).percent == 67)
+        let view = SharedBookMenuView(item: item) { _ in }
+        #expect(ImageRenderer(content: view.frame(width: 393, height: 852)).cgImage != nil)
+    }
+}

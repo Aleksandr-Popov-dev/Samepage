@@ -177,6 +177,7 @@ extension LibraryRepository: LibraryListRepositoryProtocol {
                 status: status, progress: dto.progress, updatedAt: date,
                 translator: dto.translator, publicationYear: dto.publicationYear,
                 createdAt: dto.createdAt.flatMap { try? Date($0, strategy: .iso8601) },
+                isPublished: dto.isPublished == true, ownBookID: dto.ownBookId,
                 source: dto.sourceUrl.flatMap { URL(string: $0) }, attribution: dto.attribution
             )
         }

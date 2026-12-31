@@ -7,19 +7,30 @@ struct SharedBookMenuView: View {
 
     var body: some View {
         BookDetailsView(book: BookDetails(item), back: { dismiss() }) {
-            Button("Читать", systemImage: "book") { perform(.reading) }
-            Button("Отложенное", systemImage: "bookmark") { perform(.postponed) }
-                .accessibilityIdentifier("postpone-shared")
+            if item.canTakeFromProfile {
+                Button("Читать", systemImage: "book") { perform(.reading) }
+                Button("В отложенное", systemImage: "clock") { perform(.postponed) }
+                    .accessibilityIdentifier("postpone-shared")
+            } else {
+                Text("Книга доступна только по личной рекомендации")
+                    .multilineTextAlignment(.center).foregroundStyle(Theme.muted)
+            }
         }
         .labelStyle(BookActionStyle())
         .buttonStyle(.plain)
     }
-
 }
 
-#Preview("Меню книги") {
+#Preview("Личная загрузка") {
     SharedBookMenuView(item: LibraryItem(
         id: UUID(), title: "Книга", author: "Автор", language: "ru",
         status: .reading, progress: 0.43, updatedAt: .now
+    )) { _ in }
+}
+
+#Preview("Опубликованная книга") {
+    SharedBookMenuView(item: LibraryItem(
+        id: UUID(), title: "Книга", author: "Автор", language: "ru",
+        status: .reading, progress: 0.43, updatedAt: .now, isPublished: true
     )) { _ in }
 }
