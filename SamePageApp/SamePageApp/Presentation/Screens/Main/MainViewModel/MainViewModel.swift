@@ -1,4 +1,5 @@
 import Combine
+import Foundation
 
 @MainActor
 final class MainViewModel: ObservableObject {
@@ -6,9 +7,14 @@ final class MainViewModel: ObservableObject {
 
     @Published private(set) var selected: MainTab = .book
 
+    private(set) var direction: CGFloat = 1
+
     // MARK: - Public Methods
 
     func select(_ tab: MainTab) {
+        guard tab != selected else { return }
+        let order = MainTab.allCases
+        direction = (order.firstIndex(of: tab) ?? 0) > (order.firstIndex(of: selected) ?? 0) ? 1 : -1
         selected = tab
     }
 

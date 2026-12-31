@@ -7,6 +7,24 @@ struct TabNavigationTests {
     private let friend = AccountRoute.person(UUID())
     private let other = AccountRoute.person(UUID())
     @Test
+    func latestNavigationWins() {
+        let main = MainViewModel()
+        main.select(.profile)
+        #expect(main.direction == 1)
+        main.select(.friends)
+        main.select(.friends)
+        #expect(main.direction == -1)
+        let model = TabNavigationViewModel()
+        model.open(.notifications)
+        model.open(friend)
+        #expect(model.entering)
+        model.goBack()
+        #expect(!model.entering && model.path == [.notifications])
+        model.goBack()
+        #expect(model.path.isEmpty)
+    }
+
+    @Test
     func separateStacksSectionsAndOffsets() {
         let friends = TabNavigationViewModel()
         let profile = TabNavigationViewModel()

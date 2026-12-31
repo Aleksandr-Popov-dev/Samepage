@@ -64,7 +64,7 @@ struct OtherProfileView: View {
             Button {
                 Task { await model.invite(viewer: viewer, friends: friends) }
             } label: {
-                Label("Добавить в друзья", systemImage: "person.badge.plus").frame(maxWidth: .infinity)
+                Label { Text("Добавить в друзья") } icon: { Image("v2AddUser").resizable().frame(width: 21, height: 21) }.frame(maxWidth: .infinity)
             }
         }
     }

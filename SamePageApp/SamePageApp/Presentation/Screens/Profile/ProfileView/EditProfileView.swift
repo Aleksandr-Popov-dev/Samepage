@@ -21,14 +21,14 @@ struct EditProfileView: View {
                     AvatarView(url: model.user.avatarURL, initials: model.user.initials, size: 74)
                 }
                 PhotosPicker(selection: $item, matching: .images, preferredItemEncoding: .current) {
-                    Label("Изменить фото", systemImage: "camera")
+                    Label { Text("Изменить фото") } icon: { Image("v2Camera").resizable().frame(width: 21, height: 21) }
                 }
                 .foregroundStyle(Theme.accent)
                 .accessibilityLabel("Сменить аватар")
                 TextField("Полное имя", text: Binding(get: { model.name }, set: model.setName))
                     .textContentType(.name)
                     .keyboardType(.asciiCapable)
-                    .textFieldStyle(InputFieldStyle(icon: "person", fill: .white.opacity(0.05)))
+                    .textFieldStyle(InputFieldStyle(icon: "v2User", fill: .white.opacity(0.05)))
                 if let error = model.error {
                     StatusMessage(text: error)
                 }
@@ -42,7 +42,7 @@ struct EditProfileView: View {
             .padding(22)
         }
         .sheetSurface()
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.fraction(0.83)])
         .disabled(model.busy)
         .interactiveDismissDisabled(model.busy)
         .task(id: item) {

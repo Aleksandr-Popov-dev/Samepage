@@ -6,10 +6,10 @@ enum MainTab: String, CaseIterable {
 
     var icon: String {
         switch self {
-        case .book: "book"
-        case .catalog: "books.vertical"
-        case .friends: "person.2"
-        case .profile: "person"
+        case .book: "v2Book"
+        case .catalog: "v2Catalog"
+        case .friends: "v2Users"
+        case .profile: "v2User"
         }
     }
 }

@@ -14,7 +14,7 @@ struct AccountSheetView: View {
                     content(.chooseFriend)
                 }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.fraction(0.83)])
         .alert("Удалить книгу из библиотеки?", isPresented: Binding(
             get: { viewModel.confirmsBookRemoval }, set: viewModel.confirmBookRemoval
         )) {

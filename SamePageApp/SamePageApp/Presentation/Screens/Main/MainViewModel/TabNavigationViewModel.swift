@@ -13,12 +13,23 @@ final class TabNavigationViewModel: ObservableObject {
     @Published private var sections: [AccountRoute: LibrarySection] = [:]
     @Published private var positions: [AccountRoute: ScrollPosition] = [:]
 
+    private(set) var entering = true
     private var offsets: [AccountRoute: CGFloat] = [:]
 
     // MARK: - Public Methods
 
     func setPath(_ routes: [AccountRoute]) {
+        guard routes != path else { return }
+        entering = routes.count > path.count
         path = routes
+    }
+
+    func open(_ route: AccountRoute) {
+        setPath(path + [route])
+    }
+
+    func goBack() {
+        setPath(Array(path.dropLast()))
     }
 
     func present(_ window: AccountSheet?) {

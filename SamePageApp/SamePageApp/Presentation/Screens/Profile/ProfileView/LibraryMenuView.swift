@@ -28,14 +28,10 @@ struct LibraryMenuView: View {
         .buttonStyle(.plain)
         .sheet(isPresented: $recommending) {
             RecommendationView(choice: .friendFor(item)) { recommending = false }
-                .presentationDetents([.medium, .large])
+                .presentationDetents([.fraction(0.83)])
         }
-        .alert("Удалить книгу из библиотеки?", isPresented: $confirmsRemoval) {
-            Button("Отмена", role: .cancel) {}
-            Button("Удалить", role: .destructive) { perform(.delete) }
-        } message: {
-            Text("Прогресс чтения сбросится.")
-        }
+        .confirmRemoval("Удалить книгу из библиотеки?", message: "Прогресс чтения сбросится.",
+                        presented: $confirmsRemoval) { perform(.delete) }
     }
 
     #if DEBUG

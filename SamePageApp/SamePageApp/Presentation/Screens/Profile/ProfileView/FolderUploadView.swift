@@ -46,7 +46,7 @@ struct FolderUploadView: View {
             .padding(22)
         }
         .sheetSurface()
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.fraction(0.83)])
         .fileImporter(
             isPresented: Binding(get: { model.choosing }, set: model.choose),
             allowedContentTypes: [.folder], allowsMultipleSelection: false

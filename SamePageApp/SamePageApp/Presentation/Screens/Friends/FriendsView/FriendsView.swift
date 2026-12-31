@@ -6,6 +6,7 @@ struct FriendsView: View {
     @EnvironmentObject private var main: MainViewModel
     @EnvironmentObject private var library: LibraryViewModel
     let notifications: Bool
+    var open: ((AccountRoute) -> Void)?
 
     var body: some View {
         if !notifications { searchField }
@@ -33,7 +34,7 @@ struct FriendsView: View {
 
     private var searchField: some View {
         HStack {
-            Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted)
+            Image("v2Search").resizable().frame(width: 19, height: 19).foregroundStyle(Theme.muted)
             TextField("Поиск по имени или username", text: Binding(
                 get: { model.query }, set: model.setQuery
             ))
@@ -50,11 +51,11 @@ struct FriendsView: View {
     }
 
     private var directory: some View {
-        LazyVStack(spacing: 28) {
+        LazyVStack(spacing: 32) {
             ForEach(model.users) { profile in
                 let user = profile.user
                 HStack(spacing: 13) {
-                    NavigationLink(value: AccountRoute.person(user.id)) {
+                    Button { open?(.person(user.id)) } label: {
                         HStack(spacing: 13) {
                             identity(user, reading: profile.currentBook, friend: profile.relationship == .friend)
                             Spacer(minLength: 0)
@@ -72,7 +73,7 @@ struct FriendsView: View {
                             Button {
                                 Task { await model.invite(user) }
                             } label: {
-                                Image(systemName: "plus").font(.system(size: 20, weight: .bold))
+                                Image("v2Plus").resizable().frame(width: 22, height: 22)
                                     .foregroundStyle(.black).frame(width: 40, height: 40)
                                     .background(Theme.accent, in: Circle())
                             }
@@ -88,7 +89,7 @@ struct FriendsView: View {
                     Text("Никого не найдено").foregroundStyle(Theme.muted).padding(.vertical, 48)
                 } else if model.loaded {
                     VStack(spacing: 12) {
-                        Image(systemName: "person.2").font(.system(size: 32)).foregroundStyle(Theme.accent)
+                        Image("v2Users").resizable().frame(width: 34, height: 34).foregroundStyle(Theme.accent)
                             .frame(width: 72, height: 72)
                             .background(Theme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 27))
                         Text("Пока нет друзей").font(Theme.section)
@@ -179,12 +180,12 @@ struct FriendsView: View {
         _ user: PublicUser, reading: FriendProfile.Reading? = nil, friend: Bool = false
     ) -> some View {
         HStack(spacing: 13) {
-            AvatarView(url: user.avatarUrl, initials: user.initials, size: notifications ? 48 : 54)
+            AvatarView(url: user.avatarUrl, initials: user.initials, size: notifications || !friend ? 48 : 54)
             VStack(alignment: .leading, spacing: 5) {
                 Text(user.name).font(.system(size: 17, weight: .semibold))
                 if friend {
                     Text(reading?.caption ?? "Сейчас ничего не читает")
-                        .font(.system(size: 14)).foregroundStyle(Theme.muted).lineLimit(2)
+                        .font(.system(size: 14)).foregroundStyle(Color(red: 182/255, green: 179/255, blue: 176/255)).lineLimit(2)
                 }
                 if notifications { Text("@" + user.username).font(.footnote).foregroundStyle(Theme.muted) }
             }
@@ -204,7 +205,6 @@ extension FriendsView {
                 .padding(22)
             }
             .background(AccountBackground())
-            .navigationDestination(for: AccountRoute.self) { route in Text(route.title) }
         }
         .preferredColorScheme(.dark).tint(Theme.accent)
     }

@@ -11,13 +11,14 @@ enum Theme {
     static let error = Color(red: 1, green: 128/255, blue: 118/255)
     static let success = Color(red: 129/255, green: 216/255, blue: 174/255)
     static let section = Font.system(size: 23, weight: .bold)
-    static let panelClearance: CGFloat = 88
+    static let panelClearance: CGFloat = 109
 }
 
 extension View {
     func sheetSurface() -> some View {
         self.background(Theme.sheet.ignoresSafeArea())
             .presentationBackground(Theme.sheet)
+            .presentationDetents([.fraction(0.83)])
             .presentationDragIndicator(.visible)
             .presentationCornerRadius(32)
             .foregroundStyle(Theme.text)
@@ -26,7 +27,7 @@ extension View {
 
     func roundIcon() -> some View {
         self.labelStyle(.iconOnly)
-            .font(.system(size: 20, weight: .medium))
+            .font(.system(size: 21, weight: .medium))
             .foregroundStyle(Theme.text)
             .frame(width: 40, height: 40)
             .background(.white.opacity(0.08), in: Circle())

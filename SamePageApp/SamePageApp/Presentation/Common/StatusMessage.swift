@@ -5,7 +5,11 @@ struct StatusMessage: View {
     var success = false
 
     var body: some View {
-        Label(text, systemImage: success ? "checkmark.circle" : "exclamationmark.circle")
+        HStack(spacing: 9) {
+            Image(success ? "v2Success" : "v2Alert").resizable().frame(width: 18, height: 18)
+            Text(text).lineSpacing(2)
+        }
+            .padding(.vertical, 12)
             .font(.system(size: 14))
             .foregroundStyle(success ? Theme.success : Theme.error)
             .fixedSize(horizontal: false, vertical: true)

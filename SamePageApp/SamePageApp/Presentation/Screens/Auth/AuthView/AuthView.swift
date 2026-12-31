@@ -5,12 +5,12 @@ struct AuthView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 15) {
                 Image(.appMark).resizable().frame(width: 57, height: 57)
                     .padding(.bottom, 6)
                     .accessibilityLabel("SamePage")
                 Text(viewModel.isRegistering ? "Регистрация" : "Вход")
-                    .font(.largeTitle.bold()).tracking(-1.15).padding(.bottom, 12)
+                    .font(.largeTitle.bold()).tracking(-1.15).padding(.bottom, 13)
                     .accessibilityAddTraits(.isHeader)
 
                 if viewModel.sessionExpired {
@@ -57,17 +57,17 @@ struct AuthView: View {
             )
             .textContentType(viewModel.isRegistering ? .emailAddress : .username)
             .keyboardType(viewModel.isRegistering ? .emailAddress : .asciiCapable)
-            .textFieldStyle(InputFieldStyle(icon: "envelope"))
+            .textFieldStyle(InputFieldStyle(icon: "v2Mail"))
 
             if viewModel.isRegistering {
                 TextField("Username", text: Binding(get: { viewModel.username }, set: viewModel.setUsername))
                     .textContentType(.username)
-                    .textFieldStyle(InputFieldStyle(icon: "person"))
+                    .textFieldStyle(InputFieldStyle(icon: "v2At"))
             }
 
             SecureField("Пароль", text: Binding(get: { viewModel.password }, set: viewModel.setPassword))
                 .textContentType(viewModel.isRegistering ? .newPassword : .password)
-                .textFieldStyle(InputFieldStyle(icon: "lock"))
+                .textFieldStyle(InputFieldStyle(icon: "v2Lock"))
                 .onSubmit { Task { await viewModel.submit() } }
         }
         .keyboardType(.asciiCapable)

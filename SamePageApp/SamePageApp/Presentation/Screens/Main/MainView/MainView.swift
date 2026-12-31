@@ -26,14 +26,18 @@ struct MainView: View {
                     .background(AccountBackground())
             }
         }
+        .modifier(ScreenEntrance(value: viewModel.selected, distance: 24 * viewModel.direction, duration: 0.235))
         .overlay(alignment: .bottom) {
             if viewModel.showsPanel(for: book) {
                 MainTabBarView(viewModel: viewModel)
+                    .padding(.bottom, 27)
                     .transition(.asymmetric(insertion: .offset(y: 110), removal: .identity))
             }
         }
+        .ignoresSafeArea(.container, edges: .bottom)
         .animation(.timingCurve(0.22, 0.72, 0.24, 1, duration: 0.31), value: book.isPanelVisible)
         .background(Color.black.ignoresSafeArea())
+        .font(.system(size: 15))
         .tint(Theme.accent)
         .foregroundStyle(Theme.text)
         .preferredColorScheme(viewModel.selected == .book && book.readingSettings.light ? .light : .dark)

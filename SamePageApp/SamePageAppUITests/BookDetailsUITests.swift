@@ -107,7 +107,7 @@ final class BookDetailsUITests: XCTestCase {
         progress("100%")
         XCTAssertFalse(app.buttons["mark-finished"].exists)
         tap("Удалить")
-        app.alerts.buttons["Удалить"].tap()
+        app.buttons["confirm-removal"].tap()
         XCTAssertTrue(app.staticTexts["Пусто"].waitForExistence(timeout: 8))
     }
 

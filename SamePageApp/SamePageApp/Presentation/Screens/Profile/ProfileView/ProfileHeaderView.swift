@@ -14,7 +14,8 @@ struct ProfileHeaderView: View {
                 Text("@\(user.username)").font(.system(size: 15)).foregroundStyle(Theme.peach)
             }
             Spacer(minLength: 0)
-            Button("Редактировать профиль", systemImage: "pencil", action: edit)
+            Button { edit() } label: { Image("v2Edit").resizable().frame(width: 21, height: 21) }
+                .accessibilityLabel("Редактировать профиль")
                 .labelStyle(.iconOnly)
                 .foregroundStyle(Theme.accent).font(.system(size: 21, weight: .medium))
                 .frame(minWidth: 44, minHeight: 44)
