@@ -14,7 +14,7 @@ struct MainViewModelTests {
         #expect(main.showsPanel(for: book) == false)
         book.tapPage(at: layout.currentPage.style.size.width / 2)
         #expect(main.showsPanel(for: book))
-        for tab in [MainTab.friends, .profile, .book] {
+        for tab in [MainTab.catalog, .friends, .profile, .book] {
             main.select(tab)
             #expect(main.selected == tab && main.showsPanel(for: book))
         }
@@ -41,9 +41,9 @@ struct MainViewModelTests {
         await auth.restoreSession()
         auth.setAccount("reader")
         auth.setPassword(UUID().uuidString)
-        main.select(.profile)
+        main.select(.catalog)
         await auth.submit()
-        #expect(auth.session != nil && main.selected == .profile)
+        #expect(auth.session != nil && main.selected == .catalog)
         main.select(.friends)
         #expect(auth.session != nil)
         repo.onChange?(nil)
@@ -53,6 +53,9 @@ struct MainViewModelTests {
     #if DEBUG
     @Test
     func rendersTabs() throws {
+        #expect(MainTab.allCases == [.book, .catalog, .friends, .profile])
+        let catalog = MainView.preview(.catalog, auth: .signedIn).frame(width: 402, height: 780)
+        #expect(ImageRenderer(content: catalog).cgImage != nil)
         for tab in MainTab.allCases {
             let view = MainView.preview(tab).frame(width: 402, height: 780)
             #expect(ImageRenderer(content: view).cgImage != nil)

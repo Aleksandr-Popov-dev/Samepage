@@ -63,6 +63,8 @@ extension MainView {
 #Preview("Панель поверх страницы") { MainView.preview(.book, book: .reading, panel: true) }
 #Preview("Загрузка") { MainView.preview(.book, book: .downloading) }
 #Preview("Ошибка") { MainView.preview(.book, book: .error) }
+#Preview("Каталог") { MainView.preview(.catalog, auth: .signedIn) }
+#Preview("Вход из каталога") { MainView.preview(.catalog) }
 #Preview("Вход") { MainView.preview(.friends) }
 #Preview("Друзья") { MainView.preview(.friends, auth: .signedIn) }
 #Preview("Профиль") { MainView.preview(.profile, auth: .signedIn) }

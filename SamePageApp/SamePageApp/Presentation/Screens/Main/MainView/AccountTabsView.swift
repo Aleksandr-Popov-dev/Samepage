@@ -9,6 +9,10 @@ struct AccountTabsView: View {
         switch selected {
         case .book:
             EmptyView()
+        case .catalog:
+            Text("Каталог").font(.largeTitle.bold())
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(AccountBackground())
         case .friends:
             TabNavigationView(root: .friends, viewModel: friends)
         case .profile:
