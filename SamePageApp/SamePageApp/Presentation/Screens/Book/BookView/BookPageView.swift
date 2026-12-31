@@ -4,9 +4,13 @@ import SwiftUI
 struct BookPageView: View {
     let page: BookPage
     var settings = ReaderSettings()
+    var selection: ReaderSelection?
 
     var body: some View {
         Canvas { context, size in
+            for frame in selection?.frames ?? [] {
+                context.fill(Path(roundedRect: frame, cornerRadius: 3), with: .color(Theme.accent.opacity(0.38)))
+            }
             context.withCGContext { graphics in
                 graphics.translateBy(x: 0, y: size.height)
                 graphics.scaleBy(x: 1, y: -1)

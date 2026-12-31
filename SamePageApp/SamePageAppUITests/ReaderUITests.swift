@@ -80,4 +80,24 @@ final class ReaderUITests: XCTestCase {
         slider.coordinate(withNormalizedOffset: CGVector(dx: x / slider.frame.width, dy: 0.5)).tap()
         XCTAssertEqual(counter.label, page)
     }
+
+    func testMissingDictionaryOnFixture() throws {
+        let app = XCUIApplication()
+        app.launch()
+        let counter = app.staticTexts["1 / 15"]
+        guard counter.waitForExistence(timeout: 5),
+              app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Книга & мир")).firstMatch.exists
+        else { throw XCTSkip("Нужна первая страница тестового EPUB") }
+        let point = app.coordinate(withNormalizedOffset: CGVector(dx: 0.355, dy: 0.13))
+        point.press(forDuration: 0.65)
+        let missing = app.alerts["Определение не найдено"]
+        if missing.waitForExistence(timeout: 3) {
+            missing.buttons["Закрыть"].tap()
+        } else {
+            XCTAssertTrue(app.sheets.firstMatch.waitForExistence(timeout: 3))
+            app.swipeDown()
+        }
+        XCTAssertTrue(counter.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["Каталог"].exists)
+    }
 }

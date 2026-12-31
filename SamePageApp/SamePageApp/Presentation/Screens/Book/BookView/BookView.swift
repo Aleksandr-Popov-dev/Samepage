@@ -28,6 +28,18 @@ struct BookView: View {
             Color.black.opacity(1 - viewModel.readingSettings.intensity)
                 .ignoresSafeArea().allowsHitTesting(false)
         }
+        .sheet(isPresented: Binding(
+            get: { viewModel.selection != nil && viewModel.definition != nil },
+            set: { if $0 == false { viewModel.dismissDefinition() } }
+        )) {
+            if let term = viewModel.definition { SystemDictionaryView(term: term) }
+        }
+        .alert("Определение не найдено", isPresented: Binding(
+            get: { viewModel.selection != nil && viewModel.definition == nil },
+            set: { if $0 == false { viewModel.dismissDefinition() } }
+        )) {
+            Button("Закрыть", role: .cancel, action: viewModel.dismissDefinition)
+        }
         .fileImporter(isPresented: $showsImporter, allowedContentTypes: [.epub]) { result in
             Task { await viewModel.handleSelection(result) }
         }
@@ -82,7 +94,7 @@ struct BookView: View {
             .padding(.horizontal, 24).padding(.bottom, Theme.panelClearance)
         case .reading(let page, let counter):
             let layout = ReaderLayout(size: page.style.size, compact: viewModel.isPanelVisible)
-            BookPageView(page: page, settings: viewModel.settings)
+            BookPageView(page: page, settings: viewModel.settings, selection: viewModel.selection)
                 .overlay(alignment: .bottom) {
                     Text(verbatim: counter)
                         .font(.system(size: 14))

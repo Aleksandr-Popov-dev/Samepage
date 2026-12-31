@@ -6,6 +6,8 @@ import OSLog
 final class BookViewModel: ObservableObject {
     // MARK: - Published
 
+    @Published private(set) var selection: ReaderSelection?
+    @Published private(set) var definition: String?
     @Published private(set) var settings: ReaderSettings
     @Published private(set) var isPanelVisible = false
     @Published private(set) var book: Book?
@@ -32,6 +34,9 @@ final class BookViewModel: ObservableObject {
 
     // MARK: - Dependencies
 
+    private var hold: Task<Void, Never>?
+    private let selectWord = SelectReaderWordUseCase()
+    private let findDefinition: FindDefinitionUseCase?
     private let preferences: ReaderSettingsUseCase?
     private let importBook: ImportBookUseCase
     private let paginateBook: PaginateBookUseCase
@@ -61,9 +66,11 @@ final class BookViewModel: ObservableObject {
         saveBook: SaveCurrentBookUseCase,
         savePosition: SaveReadingPositionUseCase,
         uploadBook: UploadCurrentBookUseCase,
+        findDefinition: FindDefinitionUseCase? = nil,
         preferences: ReaderSettingsUseCase? = nil,
         connectivity: ObserveConnectivityUseCase? = nil
     ) {
+        self.findDefinition = findDefinition
         self.preferences = preferences
         settings = preferences?.load() ?? ReaderSettings()
         self.connectivity = connectivity
@@ -110,18 +117,40 @@ final class BookViewModel: ObservableObject {
     }
 
     func beginTouch(_ point: CGPoint, time: TimeInterval) {
+        hold?.cancel()
+        guard selection == nil, case .reading(let page, _) = state else { return }
         gesture.begin(point, time: time)
+        guard isPanelVisible == false else { return }
+        hold = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
+            guard let self, gesture.canHold, pagination?.currentPage == page else { return }
+            gesture.cancel()
+            guard let selected = selectWord.execute(page: page, point: point) else { return }
+            definition = findDefinition?.execute(selected.word)
+            selection = selected
+        }
     }
 
     func moveTouch(_ point: CGPoint) {
         gesture.move(point)
+        if gesture.canHold == false { hold?.cancel() }
+    }
+
+    func dismissDefinition() {
+        selection = nil
+        definition = nil
+        cancelTouch()
     }
 
     func cancelTouch() {
+        hold?.cancel()
+        hold = nil
         gesture.cancel()
     }
 
     func endTouch(_ point: CGPoint, time: TimeInterval) {
+        hold?.cancel()
+        hold = nil
         guard case .reading(let page, _) = state, var layout = pagination,
               let action = gesture.end(point, time: time, width: page.style.size.width, compact: isPanelVisible)
         else { return }

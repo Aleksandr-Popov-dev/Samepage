@@ -49,6 +49,7 @@ struct AppDependencies {
             saveBook: SaveCurrentBookUseCase(repository: currentBook),
             savePosition: SaveReadingPositionUseCase(repository: currentBook),
             uploadBook: UploadCurrentBookUseCase(repository: library),
+            findDefinition: FindDefinitionUseCase(service: DictionaryService()),
             preferences: defaults.map { ReaderSettingsUseCase(repository: ReaderSettingsRepository(defaults: $0)) },
             connectivity: ObserveConnectivityUseCase(service: NetworkMonitorService())
         )
