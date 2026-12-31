@@ -122,6 +122,7 @@ final class BookDetailsUITests: XCTestCase {
         tap("Отложенное")
         tap("library-" + (try XCTUnwrap(env["DETAILS_PRIVATE"])))
         progress("25%")
+        XCTAssertFalse(app.buttons["Посмотреть обложку"].exists)
         if env["DETAILS_ACCEPTED"] == "1" {
             XCTAssertTrue(app.buttons["Читать"].exists)
             XCTAssertTrue(app.buttons["postpone-shared"].exists)
@@ -130,5 +131,35 @@ final class BookDetailsUITests: XCTestCase {
             XCTAssertFalse(app.buttons["Читать"].exists)
             XCTAssertFalse(app.buttons["postpone-shared"].exists)
         }
+    }
+
+    @MainActor
+    func testCover() throws {
+        try start()
+        tap("Отложенное")
+        tap("library-" + (try XCTUnwrap(env["DETAILS_COVER"])))
+        progress("25%")
+        let expand = app.buttons["Посмотреть обложку"]
+        XCTAssertTrue(expand.waitForExistence(timeout: 10))
+        let position = app.staticTexts["details-progress"].frame
+        for button in [true, false] {
+            expand.tap()
+            let close = app.buttons["Закрыть обложку"]
+            XCTAssertTrue(close.waitForExistence(timeout: 6))
+            if button {
+                let snapshot = XCTAttachment(screenshot: app.screenshot())
+                snapshot.lifetime = .keepAlways
+                add(snapshot)
+                close.tap()
+            } else {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            }
+            XCTAssertTrue(close.waitForNonExistence(timeout: 6))
+            progress("25%")
+            XCTAssertEqual(app.staticTexts["details-progress"].frame, position)
+            XCTAssertFalse(app.buttons["mark-postponed"].exists)
+        }
+        tap("Назад")
+        XCTAssertTrue(app.buttons["Отложенное"].isSelected)
     }
 }

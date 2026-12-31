@@ -50,3 +50,13 @@ extension BookDetailsTests {
         #expect(ImageRenderer(content: view.frame(width: 393, height: 852)).cgImage != nil)
     }
 }
+
+#if DEBUG
+extension BookDetailsTests {
+    @Test(arguments: [true, false])
+    func rendersCover(_ loading: Bool) {
+        let view = BookDetailsView.preview(loading: loading).frame(width: 393, height: 852)
+        #expect(ImageRenderer(content: view).cgImage != nil)
+    }
+}
+#endif
