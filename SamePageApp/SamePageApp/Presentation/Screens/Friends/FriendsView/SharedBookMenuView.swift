@@ -8,10 +8,7 @@ struct SharedBookMenuView: View {
     var body: some View {
         BookDetailsView(book: BookDetails(item), back: { dismiss() }) {
             if item.canTakeFromProfile {
-                Button { perform(.reading) } label: {
-                    Label { Text("Читать") } icon: { Image("v2Book").resizable().frame(width: 21, height: 21) }
-                }
-                .labelStyle(BookActionStyle(primary: true))
+                ReadBookButton { perform(.reading) }
                 Button { perform(.postponed) } label: {
                     Label { Text("В отложенное") } icon: { Image("v2Later").resizable().frame(width: 21, height: 21) }
                 }

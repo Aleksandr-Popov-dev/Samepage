@@ -23,6 +23,8 @@ struct BookPageView: View {
                 }
             }
         }
+        .id(settings.light)
+        .transition(.opacity)
         .frame(width: page.style.size.width, height: page.style.size.height)
         .background(settings.paperColor)
         .accessibilityLabel(Text(verbatim: page.lines.map(\.text).joined()))
@@ -32,6 +34,10 @@ struct BookPageView: View {
 #if DEBUG
 #Preview("Название и начало главы") {
     if let page = BookPagePreview.pages.first { BookPageView(page: page) }
+}
+
+#Preview("Светлая страница") {
+    if let page = BookPagePreview.pages.first { BookPageView(page: page, settings: ReaderSettings(light: true)) }
 }
 
 #Preview("Продолжение главы") {

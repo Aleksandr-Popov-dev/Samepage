@@ -84,7 +84,7 @@ final class ReaderUITests: XCTestCase {
     func testMissingDictionaryOnFixture() throws {
         let app = XCUIApplication()
         app.launch()
-        let counter = app.staticTexts["1 / 15"]
+        let counter = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "1 / ")).firstMatch
         guard counter.waitForExistence(timeout: 5),
               app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Книга & мир")).firstMatch.exists
         else { throw XCTSkip("Нужна первая страница тестового EPUB") }

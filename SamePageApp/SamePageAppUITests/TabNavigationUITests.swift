@@ -55,12 +55,17 @@ final class TabNavigationUITests: XCTestCase {
         let cancel = app.buttons.matching(NSPredicate(
             format: "label IN %@", ["Cancel", "Отменить", "Отмена"]
         )).firstMatch
-        if cancel.waitForExistence(timeout: 10) {
+        if cancel.waitForExistence(timeout: 5) {
             cancel.tap()
-        } else {
+        } else if app.staticTexts["Выгрузка из папки"].exists {
             title("Выгрузка из папки")
             tap("Закрыть")
+        } else {
+            // На вкладке «Недавние» системный выбор папки может скрывать кнопку отмены.
+            let handle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.11))
+            handle.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.92)))
         }
+        XCTAssertTrue(app.buttons["Отложенное"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Отложенное"].isSelected)
 
         tap("Друзья")

@@ -24,8 +24,8 @@ struct PaginationServiceTests {
         #expect(page.style == style)
         #expect(page.lines.map(\.kind) == [.bookTitle, .chapterTitle, .body, .body])
         #expect(page.lines.map(\.text) == ["Книга", "Первая глава", "Один.\n", "Два."])
-        #expect(style.textBounds == CGRect(x: 24, y: 12, width: 354, height: 744))
-        #expect(style.textBounds.maxY + style.footerHeight == style.size.height)
+        #expect(style.textBounds == CGRect(x: 24, y: 12, width: 354, height: 710))
+        #expect(style.textBounds.maxY + style.footerHeight + style.bottomInset == style.size.height)
         for line in page.lines {
             let text = style.attributedText(line.text, kind: line.kind)
             let name = line.kind == .body ? "Georgia" : "Georgia-Bold"
@@ -38,13 +38,22 @@ struct PaginationServiceTests {
             let measured = CTLineCreateWithAttributedString(text)
             let width = CTLineGetTypographicBounds(measured, nil, nil, nil)
             if line.kind == .body {
-                #expect(line.baseline.x == 24 + style.paragraphIndent)
+                let indent = line.text == "Два." ? style.paragraphIndent : 0
+                #expect(line.baseline.x == 24 + indent)
             } else {
                 #expect(abs(line.baseline.x + width / 2 - style.textBounds.midX) < 0.01)
             }
         }
         let tiny = try await service.paginate(book("Текст"), style: PageStyle(size: .zero))
         #expect(tiny.isEmpty)
+    }
+
+    @Test
+    func referenceViewport() {
+        let page = PageStyle(size: CGSize(width: 393, height: 794))
+        #expect(page.textBounds == CGRect(x: 24, y: 12, width: 345, height: 724))
+        #expect(page.lineHeight(for: .body) == 25.92)
+        #expect(page.bottomInset == 20 && page.footerHeight == 38)
     }
 
     @Test
@@ -113,6 +122,9 @@ struct PaginationServiceTests {
     func rendersBothPagePreviews() throws {
         let pages = BookPagePreview.pages
         try #require(pages.count >= 2)
+        let first = try #require(pages.first)
+        let light = BookPageView(page: first, settings: ReaderSettings(light: true))
+        #expect(ImageRenderer(content: light).cgImage != nil)
         for (index, page) in pages.prefix(2).enumerated() {
             let renderer = ImageRenderer(content: BookPageView(page: page))
             let image = try #require(renderer.cgImage)

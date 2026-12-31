@@ -1,9 +1,11 @@
 import SwiftUI
 
 struct ReaderControls: View {
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @ObservedObject var model: BookViewModel
 
     var body: some View {
+        let rotate = !reduced
         HStack(spacing: 12) {
             GeometryReader { proxy in
                 let travel = max(1, proxy.size.width - 30)
@@ -11,8 +13,7 @@ struct ReaderControls: View {
                 ZStack(alignment: .leading) {
                     Capsule().frame(height: 4)
                     Capsule().fill(Theme.accent).frame(width: offset + 15, height: 4)
-                    Image(systemName: "sun.max.fill")
-                        .font(.system(size: 26))
+                    Image("v2Sun").resizable().frame(width: 26, height: 26)
                         .foregroundStyle(Theme.accent)
                         .frame(width: 30, height: 30)
                         .background(model.settings.paperColor, in: Circle())
@@ -31,8 +32,16 @@ struct ReaderControls: View {
             .accessibilityAdjustableAction { direction in
                 model.setBrightness(model.settings.brightness + (direction == .increment ? 5 : -5))
             }
-            Button(action: model.toggleTheme) {
-                Image(systemName: "moon").font(.system(size: 25))
+            Button {
+                withAnimation(reduced ? nil : .easeInOut(duration: 0.22)) { model.toggleTheme() }
+            } label: {
+                Image("v2Moon").resizable().frame(width: 25, height: 25)
+                    .keyframeAnimator(initialValue: 0.0, trigger: model.settings.light) { moon, angle in
+                        moon.rotationEffect(.degrees(rotate ? angle : 0))
+                    } keyframes: { _ in
+                        LinearKeyframe(-45, duration: 0)
+                        LinearKeyframe(0, duration: 0.26, timingCurve: .easeOut)
+                    }
                     .frame(width: 48, height: 48).contentShape(Rectangle())
             }
             .buttonStyle(.plain)

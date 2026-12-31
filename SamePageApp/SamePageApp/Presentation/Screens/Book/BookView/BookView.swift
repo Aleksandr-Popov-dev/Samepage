@@ -4,9 +4,12 @@ import UniformTypeIdentifiers
 struct BookView: View {
     @ObservedObject var viewModel: BookViewModel
     var isActive = true
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.scenePhase) private var phase
     @State private var finger: SpatialEventCollection.Event.ID?
     @State private var interrupted = false
+    @State private var appeared = true
+    @State private var presentedBookID: UUID?
     @State private var showsImporter = false
 
     var body: some View {
@@ -30,15 +33,19 @@ struct BookView: View {
         }
         .sheet(isPresented: Binding(
             get: { viewModel.selection != nil && viewModel.definition != nil },
-            set: { if $0 == false { viewModel.dismissDefinition() } }
+            set: { visible in
+                if !visible { Task { @MainActor in viewModel.dismissDefinition() } }
+            }
         )) {
             if let term = viewModel.definition { SystemDictionaryView(term: term) }
         }
         .alert("Определение не найдено", isPresented: Binding(
             get: { viewModel.selection != nil && viewModel.definition == nil },
-            set: { if $0 == false { viewModel.dismissDefinition() } }
+            set: { visible in
+                if !visible { Task { @MainActor in viewModel.dismissDefinition() } }
+            }
         )) {
-            Button("Закрыть", role: .cancel, action: viewModel.dismissDefinition)
+            Button("Закрыть", role: .cancel) {}
         }
         .fileImporter(isPresented: $showsImporter, allowedContentTypes: [.epub]) { result in
             Task { await viewModel.handleSelection(result) }
@@ -55,10 +62,10 @@ struct BookView: View {
                 VStack(spacing: 0) {
                     Image(.landscape).resizable().scaledToFit()
                         .frame(maxWidth: 284, maxHeight: min(203, height * 0.3))
-                        .accessibilityHidden(true).padding(.bottom, 25)
+                        .accessibilityHidden(true).padding(.top, -20).padding(.bottom, 25)
                     Text("Откройте книгу").font(.system(size: 30, weight: .bold)).tracking(-0.88)
                     Text("Выберите файл в формате EPUB в приложении „Файлы“, чтобы начать чтение.")
-                        .font(.system(size: 16)).lineSpacing(3).foregroundStyle(Theme.muted)
+                        .font(.system(size: 16)).lineSpacing(3).foregroundStyle(Color(red: 176/255, green: 174/255, blue: 173/255))
                         .frame(maxWidth: 306).padding(.top, 12)
                     chooseButton("Выбрать книгу").padding(.top, 29)
                     if viewModel.downloadFailed {
@@ -81,8 +88,7 @@ struct BookView: View {
                 }
         case .error(let message, let canReturn):
             VStack(spacing: 16) {
-                Image(systemName: "exclamationmark.triangle")
-                    .font(.largeTitle)
+                Image("v2Alert").resizable().frame(width: 34, height: 34)
                     .foregroundStyle(Theme.accent)
                 Text(message).foregroundStyle(Theme.error)
                 chooseButton("Выбрать другую книгу")
@@ -100,6 +106,7 @@ struct BookView: View {
                         .font(.system(size: 14))
                         .monospacedDigit().foregroundStyle(viewModel.settings.counterColor)
                         .frame(height: page.style.footerHeight)
+                        .padding(.bottom, page.style.bottomInset)
                 }
                 .scaleEffect(layout.scale, anchor: .top)
                 .frame(width: layout.size.width * layout.scale, height: layout.size.height * layout.scale, alignment: .top)
@@ -111,11 +118,31 @@ struct BookView: View {
                         if finger != nil { viewModel.cancelTouch() }
                         resetTouch()
                     })
+                .onChange(of: isActive) { _, active in
+                    if !active { interruptTouch(); resetTouch() }
+                }
                 .onChange(of: phase) { _, _ in interruptTouch() }
                 .onDisappear { interruptTouch(); resetTouch() }
                 .padding(.top, layout.top)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .animation(.timingCurve(0.22, 0.72, 0.24, 1, duration: 0.31), value: layout.compact)
+                .opacity(appeared || reduced ? 1 : 0)
+                .offset(y: appeared || reduced ? 0 : 22)
+                .scaleEffect(appeared || reduced ? 1 : 0.96)
+                .task(id: viewModel.book?.id) {
+                    guard let id = viewModel.book?.id, presentedBookID != id else {
+                        appeared = true
+                        return
+                    }
+                    presentedBookID = id
+                    guard !reduced else { appeared = true; return }
+                    appeared = false
+                    await Task.yield()
+                    guard !Task.isCancelled else { return }
+                    withAnimation(.timingCurve(0.2, 0.72, 0.24, 1, duration: 0.37).delay(0.045)) {
+                        appeared = true
+                    }
+                }
+                .animation(reduced ? nil : .timingCurve(0.22, 0.72, 0.24, 1, duration: 0.31), value: layout.compact)
         }
     }
 
@@ -154,7 +181,8 @@ struct BookView: View {
 
     private func chooseButton(_ title: String) -> some View {
         Button { showsImporter = true } label: {
-            Label(title, systemImage: "folder").frame(minWidth: 192)
+            Label { Text(title) } icon: { Image("v2Folder").resizable().frame(width: 21, height: 21) }
+                .frame(minWidth: 174, minHeight: 38).padding(.horizontal, 9)
         }
         .buttonStyle(ActionButtonStyle(wide: false))
         .shadow(color: Theme.accent.opacity(0.1), radius: 16, y: 6)

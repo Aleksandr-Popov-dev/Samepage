@@ -5,6 +5,7 @@ struct BookBackdrop: View {
     let image: CGImage?
     let origin: CoverOrigin?
     let expanded: Bool
+    var leaving = false
 
     var body: some View {
         GeometryReader { proxy in
@@ -22,7 +23,8 @@ struct BookBackdrop: View {
                     .clipShape(.rect(cornerRadius: expanded ? 0 : 37))
                     .blur(radius: expanded ? 22 : 0)
                     .saturation(expanded ? 1.3 : 1)
-                    .opacity(expanded ? 0.58 : 1)
+                    .scaleEffect(leaving ? 1.12 : 1)
+                    .opacity(leaving ? 0 : expanded ? 0.58 : 1)
                     .position(x: rect.midX - screen.minX, y: rect.midY - screen.minY)
             }
             LinearGradient(stops: [

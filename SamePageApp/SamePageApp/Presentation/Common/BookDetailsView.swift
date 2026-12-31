@@ -3,6 +3,7 @@ import SwiftUI
 struct BookDetailsView<Actions: View>: View {
     @Environment(\.coverLoader) private var loader
     @StateObject private var cover: CoverViewModel
+    @State private var leaving = false
     @State private var expanded = false
     @AccessibilityFocusState private var coverFocused: Bool
     let book: BookDetails
@@ -25,7 +26,7 @@ struct BookDetailsView<Actions: View>: View {
     var body: some View {
         let origin = source?.id == book.id && !reduced ? source : nil
         ZStack {
-            BookBackdrop(image: cover.image, origin: origin, expanded: backgroundExpanded || origin == nil)
+            BookBackdrop(image: cover.image, origin: origin, expanded: backgroundExpanded || origin == nil, leaving: leaving)
             ScrollView {
                 VStack(spacing: 0) {
                     toolbar.padding(.bottom, 54)
@@ -38,6 +39,7 @@ struct BookDetailsView<Actions: View>: View {
                     }
                     progress.padding(.horizontal, 6).padding(.top, 42).padding(.bottom, 38)
                     VStack(spacing: 12) { actions() }
+                        .environment(\.leavingBookDetails, $leaving)
                         .buttonStyle(DetailButtonStyle()).labelStyle(BookActionStyle())
                     if let source = book.source {
                         Link(source.absoluteString, destination: source).font(.footnote).padding(.top, 22)
@@ -50,7 +52,7 @@ struct BookDetailsView<Actions: View>: View {
                 .frame(maxWidth: 600).frame(maxWidth: .infinity)
             }
             .scrollIndicators(.hidden)
-            .opacity(revealed || reduced ? 1 : 0)
+            .opacity(leaving ? 0 : revealed || reduced ? 1 : 0)
             .offset(y: revealed || reduced ? 0 : origin == nil ? 26 : 14)
             .accessibilityHidden(expanded)
             if expanded, let image = cover.image {
@@ -61,6 +63,7 @@ struct BookDetailsView<Actions: View>: View {
                 .transition(reduced ? .identity : .opacity.combined(with: .scale(scale: 0.94)))
             }
         }
+        .allowsHitTesting(!leaving)
         .presentationBackground(.clear)
         .onAppear {
             withAnimation(reduced ? nil : .timingCurve(0.36, 0, 0.14, 1, duration: 0.58)) {

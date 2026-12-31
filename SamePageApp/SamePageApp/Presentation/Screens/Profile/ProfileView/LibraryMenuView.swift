@@ -9,10 +9,7 @@ struct LibraryMenuView: View {
 
     var body: some View {
         BookDetailsView(book: BookDetails(item), back: { dismiss() }) {
-            Button { perform(.status(.reading)) } label: {
-                Label { Text("Читать") } icon: { Image("v2Book").resizable().frame(width: 21, height: 21) }
-            }
-            .labelStyle(BookActionStyle(primary: true))
+            ReadBookButton { perform(.status(.reading)) }
             Button { recommending = true } label: {
                 Label { Text("Порекомендовать") } icon: { Image("v2Send").resizable().frame(width: 21, height: 21) }
             }

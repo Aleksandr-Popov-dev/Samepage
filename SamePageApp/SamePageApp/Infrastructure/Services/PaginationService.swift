@@ -29,12 +29,12 @@ nonisolated struct PaginationService: PaginationServiceProtocol {
                 var ascent: CGFloat = 0
                 var descent: CGFloat = 0
                 let width = CTLineGetTypographicBounds(line, &ascent, &descent, nil)
-                let height = ascent + descent
+                let height = max(style.lineHeight(for: kind), ascent + descent)
                 if y + height > bounds.maxY { finishPage() }
                 let x = kind == .body ? bounds.minX + indent : bounds.midX - width / 2
-                let baseline = CGPoint(x: x, y: y + ascent)
+                let baseline = CGPoint(x: x, y: y + ascent + (height - ascent - descent) / 2)
                 lines.append(PageLine(text: string, kind: kind, baseline: baseline))
-                y += height + spacing.between
+                y += height
             }
             y += spacing.after
         }
@@ -59,7 +59,7 @@ nonisolated struct PaginationService: PaginationServiceProtocol {
     ) throws {
         let source = text as NSString
         var start = 0
-        var paragraphStart = true
+        var paragraphStart = false
         while start < source.length {
             try Task.checkCancellation()
             let last = min(source.length, start + 8192) - 1

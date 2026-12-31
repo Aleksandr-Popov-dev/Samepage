@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct MainView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @ObservedObject var viewModel: MainViewModel
     @ObservedObject var book: BookViewModel
     @ObservedObject var auth: AuthViewModel
@@ -35,8 +36,11 @@ struct MainView: View {
             }
         }
         .ignoresSafeArea(.container, edges: .bottom)
-        .animation(.timingCurve(0.22, 0.72, 0.24, 1, duration: 0.31), value: book.isPanelVisible)
+        .animation(reduced ? nil : .timingCurve(0.22, 0.72, 0.24, 1, duration: 0.31), value: book.isPanelVisible)
         .background(Color.black.ignoresSafeArea())
+        .transaction { transaction in
+            if reduced { transaction.animation = nil; transaction.disablesAnimations = true }
+        }
         .font(.system(size: 15))
         .tint(Theme.accent)
         .foregroundStyle(Theme.text)
