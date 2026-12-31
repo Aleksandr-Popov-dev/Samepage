@@ -8,7 +8,8 @@ struct RecommendationRepository: RecommendationRepositoryProtocol {
             receiverId: receiver, bookId: file == nil ? id : nil,
             book: file.map {
                 .init(id: id, title: $0.title, author: $0.author, language: $0.language,
-                      formatVersion: $0.formatVersion, chapters: $0.chapters)
+                      formatVersion: $0.formatVersion, chapters: $0.chapters,
+                      translator: $0.translator, publicationYear: $0.publicationYear)
             }
         )
         try await client.send(APIRequest(
@@ -47,7 +48,9 @@ struct RecommendationRepository: RecommendationRepositoryProtocol {
         }
         return LibraryItem(
             id: dto.bookId, title: dto.title, author: dto.author, language: dto.language,
-            status: status, progress: dto.progress, updatedAt: date
+            status: status, progress: dto.progress, updatedAt: date,
+            translator: dto.translator, publicationYear: dto.publicationYear,
+            createdAt: dto.createdAt.flatMap { try? Date($0, strategy: .iso8601) }
         )
     }
 }

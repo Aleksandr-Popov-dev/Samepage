@@ -30,6 +30,22 @@ struct LoadLibraryUseCase {
             }
             sections[status] = items
         }
-        return sections
+        return distinguishingEditions(sections)
+    }
+
+    static func distinguishingEditions(
+        _ sections: [LibraryBookStatus: [LibraryItem]]
+    ) -> [LibraryBookStatus: [LibraryItem]] {
+        let groups = Dictionary(grouping: sections.values.joined()) { item in
+            [item.title, item.author].map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+        }
+        let multiple = Set(groups.values.filter { $0.count > 1 }.joined().map(\.id))
+        return sections.mapValues { items in
+            items.map { item in
+                var copy = item
+                copy.showEdition = multiple.contains(item.id)
+                return copy
+            }
+        }
     }
 }

@@ -20,10 +20,17 @@ final class CurrentBookStorage {
         let id = record.id
         guard let file = try await BookContentFile.read(from: directory, bookID: id),
               record.modelContext != nil else { return nil }
-        let book = Book(
+        let book = await Book.assemble(
             id: id, title: record.title, author: record.author, language: record.language,
-            formatVersion: file.formatVersion, chapters: file.chapters
+            chapters: file.chapters, translator: record.translator, publicationYear: record.publicationYear
         )
+        guard record.modelContext != nil else { return nil }
+        if let hash = record.contentHash {
+            guard hash == book.contentHash else { return nil }
+        } else {
+            record.contentHash = book.contentHash
+            try save(context)
+        }
         let position = ReadingPosition(currentPage: record.currentPage, totalPages: record.totalPages)
         return StoredBook(book: book, position: position, status: status)
     }
@@ -41,7 +48,8 @@ final class CurrentBookStorage {
             id: record.id, title: record.title, author: record.author, language: record.language,
             userID: record.libraryUserID, serverBookID: record.serverBookID, status: status,
             progress: status == .finished ? 1 : position.progress, updatedAt: record.updatedAt,
-            isUntouchedImport: record.isUntouchedImport
+            isUntouchedImport: record.isUntouchedImport, translator: record.translator,
+            publicationYear: record.publicationYear, contentHash: record.contentHash
         )
     }
 

@@ -14,7 +14,10 @@ struct UploadQueueTests {
     private func setup(
         _ transport: @escaping (URLRequest) async throws -> (Data, URLResponse)
     ) async throws -> FolderUploadViewModel {
-        let client = APIClient(baseURL: "https://example.com", sessions: sessions, transport: transport)
+        let client = APIClient(baseURL: "https://example.com", sessions: sessions) { request in
+            if let result = try BookTestStorage.unmatched(request) { return result }
+            return try await transport(request)
+        }
         let repo = FolderRepository(
             service: FolderService(bookmark: root.appending(path: "saved")),
             books: BookRepository(parser: EpubParserService())
@@ -99,7 +102,8 @@ struct UploadQueueTests {
         let files = try await FindBooksUseCase(repository: repo).execute(in: folder)
         try FileManager.default.removeItem(at: files[0])
         let client = APIClient(baseURL: "https://example.com", sessions: sessions) { request in
-            try response(request, 201)
+            if let result = try BookTestStorage.unmatched(request) { return result }
+            return try response(request, 201)
         }
         let library = LibraryRepository(client: client, sessions: sessions, storage: local.storage)
         let queue = UploadFolderUseCase(repository: repo, upload: UploadLibraryBookUseCase(repository: library))

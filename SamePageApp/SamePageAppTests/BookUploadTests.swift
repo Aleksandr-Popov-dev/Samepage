@@ -21,7 +21,10 @@ struct BookUploadTests {
             configuration: ModelConfiguration(url: root.appending(path: "metadata.store"))
         )
         let local = CurrentBookRepository(storage: storage)
-        let client = APIClient(baseURL: "https://example.com/api/v1", sessions: sessions, transport: transport)
+        let client = APIClient(baseURL: "https://example.com/api/v1", sessions: sessions) { request in
+            if let result = try BookTestStorage.unmatched(request) { return result }
+            return try await transport(request)
+        }
         let library = LibraryRepository(client: client, sessions: sessions, storage: storage)
         return BookViewModel(
             importBook: ImportBookUseCase(repository: BookRepository(parser: EpubParserService())),

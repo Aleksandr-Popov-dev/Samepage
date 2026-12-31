@@ -15,16 +15,43 @@ struct LibraryRepository: LibraryRepositoryProtocol {
         _ book: Book, requestID: UUID, userID: UUID, status: LibraryBookStatus,
         progress: Double, updatedAt: Date
     ) async throws -> BookUploadResult {
-        let body = BookUploadDTO(
+        let session = sessionID
+        let date = updatedAt.ISO8601Format(.init(includingFractionalSeconds: true))
+        var match = BookMatchDTO(title: book.title, author: book.author, contentHash: book.contentHash)
+        let lookup = APIRequest(method: .post, path: "me/library/match", body: match, userID: userID)
+        let found = try await client.send(lookup, as: BookMatchResponseDTO.self)
+
+        func send(_ body: any Encodable & Sendable) async throws -> BookUploadResult {
+            try Task.checkCancellation()
+            guard session == sessionID else { throw CancellationError() }
+            let request = APIRequest(
+                method: .post, path: "me/library", body: body,
+                expectedStatuses: [200, 201], userID: userID
+            )
+            let response = try await client.send(request, as: BookUploadResponseDTO.self)
+            return try uploadResult(response)
+        }
+
+        if let id = found.bookId {
+            match.matchedBookId = id
+            match.status = status.rawValue
+            match.progress = progress
+            match.updatedAt = date
+            do {
+                return try await send(match)
+            } catch APIError.server(404, "book_not_found", _) {
+                // Publication or personal link disappeared after the lookup.
+            }
+        }
+        return try await send(BookUploadDTO(
             id: requestID, title: book.title, author: book.author, language: book.language,
-            formatVersion: book.formatVersion, chapters: book.chapters, status: status.rawValue,
-            progress: progress, updatedAt: updatedAt.ISO8601Format(.init(includingFractionalSeconds: true))
-        )
-        let request = APIRequest(
-            method: .post, path: "me/library", body: body,
-            expectedStatuses: [200, 201], userID: userID
-        )
-        let response = try await client.send(request, as: BookUploadResponseDTO.self)
+            formatVersion: book.formatVersion, chapters: book.chapters,
+            translator: book.translator, publicationYear: book.publicationYear,
+            status: status.rawValue, progress: progress, updatedAt: date
+        ))
+    }
+
+    private func uploadResult(_ response: BookUploadResponseDTO) throws -> BookUploadResult {
         guard (0...1).contains(response.progress),
               let date = try? Date(response.updatedAt, strategy: .iso8601) else {
             throw APIError.invalidResponse
@@ -77,7 +104,8 @@ extension LibraryRepository: BookDownloadRepositoryProtocol {
         return BookSource(
             id: item.bookId, title: item.title, author: item.author, language: item.language,
             userID: userID, serverBookID: item.bookId, status: .reading, progress: item.progress,
-            updatedAt: date, isUntouchedImport: false
+            updatedAt: date, isUntouchedImport: false,
+            translator: item.translator, publicationYear: item.publicationYear
         )
     }
 
@@ -126,7 +154,9 @@ extension LibraryRepository: LibraryListRepositoryProtocol {
                   let date = try? Date(dto.updatedAt, strategy: .iso8601) else { throw APIError.invalidResponse }
             return LibraryItem(
                 id: dto.bookId, title: dto.title, author: dto.author, language: dto.language,
-                status: status, progress: dto.progress, updatedAt: date
+                status: status, progress: dto.progress, updatedAt: date,
+                translator: dto.translator, publicationYear: dto.publicationYear,
+                createdAt: dto.createdAt.flatMap { try? Date($0, strategy: .iso8601) }
             )
         }
         return (items, page.total)
@@ -146,7 +176,9 @@ extension LibraryRepository: LibraryActionRepositoryProtocol {
               let date = try? Date(dto.updatedAt, strategy: .iso8601) else { throw APIError.invalidResponse }
         return LibraryItem(
             id: dto.bookId, title: dto.title, author: dto.author, language: dto.language,
-            status: status, progress: dto.progress, updatedAt: date
+            status: status, progress: dto.progress, updatedAt: date,
+            translator: dto.translator, publicationYear: dto.publicationYear,
+            createdAt: dto.createdAt.flatMap { try? Date($0, strategy: .iso8601) }
         )
     }
 
@@ -166,7 +198,9 @@ extension LibraryRepository: LibraryActionRepositoryProtocol {
               let date = try? Date(dto.updatedAt, strategy: .iso8601) else { throw APIError.invalidResponse }
         return LibraryItem(
             id: id, title: dto.title, author: dto.author, language: dto.language,
-            status: status, progress: dto.progress, updatedAt: date
+            status: status, progress: dto.progress, updatedAt: date,
+            translator: dto.translator, publicationYear: dto.publicationYear,
+            createdAt: dto.createdAt.flatMap { try? Date($0, strategy: .iso8601) }
         )
     }
 

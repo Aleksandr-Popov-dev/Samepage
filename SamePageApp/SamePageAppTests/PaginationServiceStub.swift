@@ -1,7 +1,7 @@
 import Foundation
 @testable import SamePageApp
 
-actor PaginationServiceStub: PaginationServiceProtocol {
+actor PaginationServiceStub {
     private var blocked: CheckedContinuation<Void, Never>?
     private var waiter: CheckedContinuation<Void, Never>?
     private(set) var cancelled = false
@@ -37,3 +37,5 @@ actor PaginationServiceStub: PaginationServiceProtocol {
         blocked = nil
     }
 }
+
+extension PaginationServiceStub: PaginationServiceProtocol {}

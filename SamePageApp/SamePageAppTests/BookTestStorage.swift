@@ -4,6 +4,13 @@ import SwiftData
 
 @MainActor
 enum BookTestStorage {
+    static func unmatched(_ request: URLRequest) throws -> (Data, URLResponse)? {
+        guard let url = request.url, url.path.hasSuffix("/me/library/match") else { return nil }
+        guard let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
+        else { throw APIError.invalidResponse }
+        return (Data(#"{"book_id":null}"#.utf8), response)
+    }
+
     static func repository() -> CurrentBookRepository {
         CurrentBookRepository(storage: CurrentBookStorage(
             directory: URL.temporaryDirectory.appending(path: UUID().uuidString),

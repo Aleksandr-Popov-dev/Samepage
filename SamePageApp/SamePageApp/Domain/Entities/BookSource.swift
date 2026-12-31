@@ -11,4 +11,7 @@ struct BookSource {
     let progress: Double
     let updatedAt: Date
     let isUntouchedImport: Bool
+    var translator: String?
+    var publicationYear: Int?
+    var contentHash: String?
 }

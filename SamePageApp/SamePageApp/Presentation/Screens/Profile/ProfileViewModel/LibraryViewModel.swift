@@ -95,6 +95,7 @@ final class LibraryViewModel: ObservableObject {
                 guard current == generation else { return }
                 if let localID { reader.closeLibraryBook(localID) }
                 removeItem(item.id)
+                sections = LoadLibraryUseCase.distinguishingEditions(sections)
             case .status(.reading):
                 guard let style = reader.readingStyle else { throw APIError.unavailable }
                 let result = try await open.execute(item, style: style, local: reader.book, layout: reader.pagination)
@@ -127,6 +128,7 @@ final class LibraryViewModel: ObservableObject {
     private func apply(_ updated: LibraryItem) {
         removeItem(updated.id)
         sections[updated.status, default: []].insert(updated, at: 0)
+        sections = LoadLibraryUseCase.distinguishingEditions(sections)
     }
 
     private func refreshIfNeeded() {

@@ -48,7 +48,6 @@ struct BookRestorationTests {
         duplicate.files["OPS/package.opf"] = duplicate.files["OPS/package.opf"]?
             .replacingOccurrences(of: "Книга", with: "   КНИГА")
             .replacingOccurrences(of: "А. Автор", with: "а. автор")
-        duplicate.files["OPS/b.xhtml"] = "<html><body>Другой текст</body></html>"
         let url = try duplicate.write()
         defer { try? FileManager.default.removeItem(at: url) }
         await restored.openFile(url)
@@ -66,6 +65,14 @@ struct BookRestorationTests {
         let reopened = model(directory: directory, config: config)
         await reopened.paginate(for: portrait)
         #expect(reopened.status == .finished && reopened.pagination?.position.currentPage == 9)
+        duplicate.files["OPS/b.xhtml"] = "<html><body>Другой текст</body></html>"
+        let translation = try duplicate.write()
+        defer { try? FileManager.default.removeItem(at: translation) }
+        await reopened.openFile(translation)
+        #expect(reopened.book?.id != book.id)
+        #expect(reopened.book?.chapters.last?.text == "Другой текст")
+        #expect(reopened.pagination?.position.currentPage == 0)
+        #expect(try record().contentHash == reopened.book?.contentHash)
     }
 
     @Test

@@ -4,13 +4,18 @@ nonisolated struct EpubPackage {
     let title: String
     let author: String
     let language: String
+    let translator: String?
+    let publicationYear: Int?
     let documents: [String]
 
     init(archive: EpubArchive) throws {
         let path = try Self.packagePath(in: archive)
         let reader = EpubXMLReader()
         var title = ""
-        var authors: [String] = []
+        var contributors: [(name: String, id: String?, role: String?, creator: Bool)] = []
+        var roles: [String: String] = [:]
+        var metadata: [String: String] = [:]
+        var year: Int?
         var language = ""
         var field = ""
         var manifest: [String: (href: String, mediaType: String?)] = [:]
@@ -21,6 +26,7 @@ nonisolated struct EpubPackage {
             guard tags.count == 3 else { return }
             switch (tags[1], tags[2]) {
             case ("metadata", _):
+                metadata = attributes
                 field = ""
             case ("manifest", "item"):
                 guard let id = attributes["id"], id.isEmpty == false,
@@ -49,7 +55,15 @@ nonisolated struct EpubPackage {
             let value = field.trimmingCharacters(in: .whitespacesAndNewlines)
             switch tags[2] {
             case "title" where title.isEmpty: title = value
-            case "creator" where value.isEmpty == false: authors.append(value)
+            case "creator", "contributor":
+                if !value.isEmpty {
+                    contributors.append((value, metadata["id"], metadata["role"] ?? metadata["opf:role"],
+                                         tags[2] == "creator"))
+                }
+            case "meta" where metadata["property"] == "role":
+                if let ref = metadata["refines"], ref.hasPrefix("#") { roles[String(ref.dropFirst())] = value }
+            case "date" where year == nil:
+                if value.count >= 4, let parsed = Int(value.prefix(4)), parsed > 0 { year = parsed }
             case "language" where language.isEmpty: language = value
             default: break
             }
@@ -58,6 +72,15 @@ nonisolated struct EpubPackage {
         guard invalid == false, spine.isEmpty == false else { throw BookImportError.invalidStructure }
 
         self.title = title.isEmpty ? "Без названия" : String(title.unicodeScalars.prefix(500))
+        var authors: [String] = []
+        var translators: [String] = []
+        for person in contributors {
+            let role = person.id.flatMap { roles[$0] } ?? person.role
+            if role == "trl" { translators.append(person.name) }
+            else if person.creator || role == "aut" { authors.append(person.name) }
+        }
+        translator = translators.isEmpty ? nil : translators.joined(separator: ", ")
+        publicationYear = year
         author = String(authors.joined(separator: ", ").unicodeScalars.prefix(300))
         self.language = String(language.unicodeScalars.prefix(16))
         documents = try spine.compactMap { id in

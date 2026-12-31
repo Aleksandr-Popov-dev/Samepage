@@ -85,8 +85,8 @@ struct BookDownloadTests {
         #expect(offline.pagination?.position.currentPage == 5)
     }
 
-    @Test(arguments: [BookStatus.reading, .finished])
-    func repairOnlyForOwner(status: BookStatus) async throws {
+    @Test(arguments: [BookStatus.reading, .finished], [false, true])
+    func repairOnlyForOwner(status: BookStatus, differentText: Bool) async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let sessions = SessionService(storage: SessionStorageStub(SessionStorageStub.sample()), refresh: AuthRepository.refresh)
         var paths: [String] = []
@@ -94,7 +94,8 @@ struct BookDownloadTests {
             paths.append(try #require(request.url?.path))
             return try reply(request, content())
         }
-        let local = Book(id: UUID(), title: "Книга", author: "", language: "ru", formatVersion: 1, chapters: [])
+        let local = Book(id: UUID(), title: "Книга", author: "", language: "ru", formatVersion: 1,
+                         chapters: [Chapter(id: 1, title: "Глава", text: differentText ? "Иной" : "Текст")])
         let position = ReadingPosition(currentPage: 3, totalPages: 10)
         let date = try await storage.replace(local, position: position, status: status)
         try storage.savePair(bookID: local.id, userID: account.user.id, serverBookID: serverID)
@@ -104,6 +105,11 @@ struct BookDownloadTests {
         try await sessions.signIn(account)
         await reader.didSignIn()
         #expect(paths == ["/api/v1/books/\(serverID)/content"])
+        if differentText {
+            #expect(reader.book == nil)
+            #expect(try await storage.load() == nil)
+            return
+        }
         #expect(reader.status == status)
         #expect(reader.pagination?.position.currentPage == (status == .finished ? 9 : 3))
         let restored = try await storage.load()

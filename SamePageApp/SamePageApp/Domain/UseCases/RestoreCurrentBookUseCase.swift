@@ -27,10 +27,11 @@ struct RestoreCurrentBookUseCase {
         try Task.checkCancellation()
         guard let serverID = source.serverBookID else { return nil }
         let chapters = try await library.chapters(bookID: serverID, userID: userID)
-        let book = Book(
+        let book = await Book.assemble(
             id: source.id, title: source.title, author: source.author, language: source.language,
-            formatVersion: 1, chapters: chapters
+            chapters: chapters, translator: source.translator, publicationYear: source.publicationYear
         )
+        if let hash = source.contentHash, hash != book.contentHash { throw APIError.invalidResponse }
         guard let layout = try await paginate.execute(book, style: style, progress: source.progress) else {
             throw BookImportError.noText
         }

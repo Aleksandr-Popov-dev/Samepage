@@ -45,7 +45,8 @@ nonisolated struct EpubParserService: Sendable {
         guard chapters.isEmpty == false else { throw BookImportError.noText }
         return Book(
             id: UUID(), title: package.title, author: package.author,
-            language: package.language, formatVersion: 1, chapters: chapters
+            language: package.language, formatVersion: 1, chapters: chapters,
+            translator: package.translator, publicationYear: package.publicationYear
         )
     }
 

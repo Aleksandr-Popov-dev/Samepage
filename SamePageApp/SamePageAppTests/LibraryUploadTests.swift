@@ -13,7 +13,10 @@ struct LibraryUploadTests {
     private func model(
         _ transport: @escaping (URLRequest) async throws -> (Data, URLResponse)
     ) -> LibraryUploadViewModel {
-        let client = APIClient(baseURL: "https://example.com", sessions: sessions, transport: transport)
+        let client = APIClient(baseURL: "https://example.com", sessions: sessions) { request in
+            if let result = try BookTestStorage.unmatched(request) { return result }
+            return try await transport(request)
+        }
         let repo = LibraryRepository(client: client, sessions: sessions, storage: local.storage)
         return LibraryUploadViewModel(
             importer: ImportBookUseCase(repository: BookRepository(parser: EpubParserService())),

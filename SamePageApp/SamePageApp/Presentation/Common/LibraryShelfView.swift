@@ -61,6 +61,9 @@ struct LibraryShelfView: View {
                                 if !item.author.isEmpty {
                                     Text(item.author).font(.system(size: 14)).foregroundStyle(Theme.muted)
                                 }
+                                if let edition = item.editionLabel {
+                                    Text(edition).font(.footnote).foregroundStyle(Theme.muted)
+                                }
                                 if performing == item.id {
                                     HStack {
                                         ProgressView().controlSize(.small)
@@ -85,6 +88,17 @@ struct LibraryShelfView: View {
 }
 
 #if DEBUG
+#Preview("Переводы") {
+    let editions = ["Иванов", "Петров"].map {
+        LibraryItem(id: UUID(), title: "Роман", author: "Автор", language: "ru",
+                    status: .reading, progress: 0.3, updatedAt: .now,
+                    translator: $0, publicationYear: 1920, showEdition: true)
+    }
+    LibraryShelfView(
+        selected: .reading, sections: [.reading: editions], loading: false, error: nil,
+        actionError: nil, performing: nil, select: { _ in }, retry: {}, present: { _ in }
+    )
+}
 #Preview("Загрузка") { LibraryView.preview(loading: true) }
 #Preview("Библиотека") { LibraryView.preview(loaded: true) }
 #Preview("Пусто") { LibraryView.preview(loaded: true, empty: true) }

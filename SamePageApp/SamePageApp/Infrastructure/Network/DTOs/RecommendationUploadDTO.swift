@@ -12,5 +12,7 @@ nonisolated struct RecommendationUploadDTO: Encodable, Sendable {
         let language: String
         let formatVersion: Int
         let chapters: [Chapter]
+        let translator: String?
+        let publicationYear: Int?
     }
 }

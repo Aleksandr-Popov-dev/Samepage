@@ -19,8 +19,9 @@ struct OpenLibraryBookUseCase {
             book = local
         } else {
             let chapters = try await repository.chapters(bookID: item.id, userID: user)
-            book = Book(id: item.id, title: item.title, author: item.author,
-                        language: item.language, formatVersion: 1, chapters: chapters)
+            book = await Book.assemble(id: item.id, title: item.title, author: item.author,
+                        language: item.language, chapters: chapters,
+                        translator: item.translator, publicationYear: item.publicationYear)
         }
         let progress = item.status == .finished || (paired && source?.status == .finished) ? 0 : item.progress
         guard let pages = try await paginate.execute(book, style: style, progress: progress) else {
@@ -44,7 +45,8 @@ struct OpenLibraryBookUseCase {
         }
         let reading = LibraryItem(
             id: item.id, title: item.title, author: item.author, language: item.language,
-            status: .reading, progress: progress, updatedAt: date
+            status: .reading, progress: progress, updatedAt: date,
+            translator: item.translator, publicationYear: item.publicationYear, createdAt: item.createdAt
         )
         return (book, pages, reading)
     }

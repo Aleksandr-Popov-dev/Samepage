@@ -7,6 +7,9 @@ final class CurrentBookRecord {
     var title: String
     var author: String
     var language: String
+    var translator: String?
+    var publicationYear: Int?
+    var contentHash: String?
     var statusRaw: String
     var currentPage: Int
     var totalPages: Int
@@ -20,6 +23,9 @@ final class CurrentBookRecord {
         title = book.title
         author = book.author
         language = book.language
+        contentHash = book.contentHash
+        translator = book.translator
+        publicationYear = book.publicationYear
         statusRaw = status.rawValue
         currentPage = position.currentPage
         totalPages = position.totalPages

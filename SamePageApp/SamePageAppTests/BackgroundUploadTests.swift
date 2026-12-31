@@ -37,6 +37,7 @@ struct BackgroundUploadTests {
         )
         var calls = 0
         let client = APIClient(baseURL: "https://example.com", sessions: sessions) { request in
+            if let result = try BookTestStorage.unmatched(request) { return result }
             calls += 1
             if calls == 2 {
                 service.stop?()
