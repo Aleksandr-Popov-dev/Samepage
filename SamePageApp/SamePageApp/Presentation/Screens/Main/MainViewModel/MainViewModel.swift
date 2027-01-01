@@ -7,9 +7,15 @@ final class MainViewModel: ObservableObject {
 
     @Published private(set) var selected: MainTab = .book
 
+    @Published private(set) var overlay: ProfileOverlay?
+
     private(set) var direction: CGFloat = 1
 
     // MARK: - Public Methods
+
+    func present(_ window: ProfileOverlay?) {
+        overlay = window
+    }
 
     func select(_ tab: MainTab) {
         guard tab != selected else { return }

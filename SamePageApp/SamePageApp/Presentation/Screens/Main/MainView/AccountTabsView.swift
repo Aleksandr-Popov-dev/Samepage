@@ -28,6 +28,7 @@ struct AccountTabsView: View {
 #Preview("Друзья") { MainView.preview(.friends, auth: .signedIn) }
 #Preview("Профиль") {
     AccountTabsView(selected: .profile)
+        .environmentObject(MainViewModel())
         .environmentObject(AppDependencies().makeCatalogViewModel())
         .environmentObject(AuthPreview.signedIn.makeViewModel())
         .environmentObject(AppDependencies().makeLibraryUploadViewModel())

@@ -1,0 +1,3 @@
+enum ProfileOverlay {
+    case edit
+}

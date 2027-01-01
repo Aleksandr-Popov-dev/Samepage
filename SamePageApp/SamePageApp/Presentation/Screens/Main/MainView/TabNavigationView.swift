@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct TabNavigationView: View {
+    @EnvironmentObject private var main: MainViewModel
     @EnvironmentObject private var library: LibraryViewModel
     @EnvironmentObject private var auth: AuthViewModel
     @EnvironmentObject private var folder: FolderUploadViewModel
@@ -23,9 +24,7 @@ struct TabNavigationView: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .sheet(item: Binding(get: { viewModel.sheet }, set: viewModel.present)) { window in
-            if window == .edit, let user = auth.session?.user {
-                EditProfileView(user: user, save: auth.saveProfile)
-            } else if window == .folder {
+            if window == .folder {
                 FolderUploadView().task { await folder.open() }
             } else {
                 if window == .chooseBook, let user = other.profile?.user {
@@ -164,7 +163,7 @@ struct TabNavigationView: View {
 
     @ViewBuilder private var profile: some View {
         if let user = auth.session?.user {
-            ProfileHeaderView(user: user) { viewModel.present(.edit) }
+            ProfileHeaderView(user: user) { main.present(.edit) }
         }
         HStack {
             Text("Моя библиотека").font(Theme.section)

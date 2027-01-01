@@ -8,6 +8,39 @@ struct MainView: View {
 
     var body: some View {
         ZStack {
+            tabs
+                .blur(radius: viewModel.overlay == nil ? 0 : 18)
+                .allowsHitTesting(viewModel.overlay == nil)
+                .disabled(viewModel.overlay != nil)
+                .accessibilityElement(children: viewModel.overlay == nil ? .contain : .ignore)
+                .accessibilityHidden(viewModel.overlay != nil)
+            if let window = viewModel.overlay, let user = auth.session?.user {
+                Group {
+                    switch window {
+                    case .edit:
+                        EditProfileView(user: user, save: auth.saveProfile) { viewModel.present(nil) }
+                    }
+                }
+                .id(user.id)
+                .transition(reduced ? .opacity : .scale(scale: 0.97).combined(with: .opacity))
+            }
+        }
+        .animation(reduced ? nil : .easeInOut(duration: 0.3), value: viewModel.overlay)
+        .onChange(of: auth.session?.user.id) { viewModel.present(nil) }
+        .ignoresSafeArea(.container, edges: .bottom)
+        .animation(reduced ? nil : .timingCurve(0.22, 0.72, 0.24, 1, duration: 0.31), value: book.isPanelVisible)
+        .background(Color.black.ignoresSafeArea())
+        .transaction { transaction in
+            if reduced { transaction.animation = nil; transaction.disablesAnimations = true }
+        }
+        .font(.system(size: 15))
+        .tint(Theme.accent)
+        .foregroundStyle(Theme.text)
+        .preferredColorScheme(viewModel.selected == .book && book.readingSettings.light ? .light : .dark)
+    }
+
+    private var tabs: some View {
+        ZStack {
             BookView(viewModel: book, isActive: viewModel.selected == .book)
                 .ignoresSafeArea(.keyboard)
                 .opacity(viewModel.selected == .book ? 1 : 0)
@@ -35,16 +68,6 @@ struct MainView: View {
                     .transition(.asymmetric(insertion: .offset(y: 110), removal: .identity))
             }
         }
-        .ignoresSafeArea(.container, edges: .bottom)
-        .animation(reduced ? nil : .timingCurve(0.22, 0.72, 0.24, 1, duration: 0.31), value: book.isPanelVisible)
-        .background(Color.black.ignoresSafeArea())
-        .transaction { transaction in
-            if reduced { transaction.animation = nil; transaction.disablesAnimations = true }
-        }
-        .font(.system(size: 15))
-        .tint(Theme.accent)
-        .foregroundStyle(Theme.text)
-        .preferredColorScheme(viewModel.selected == .book && book.readingSettings.light ? .light : .dark)
     }
 }
 

@@ -2,49 +2,55 @@ import PhotosUI
 import SwiftUI
 
 struct EditProfileView: View {
-    @Environment(\.dismiss) private var dismiss
+    private let close: () -> Void
+    @FocusState private var focused: Bool
     @StateObject private var model: EditProfileViewModel
     @State private var item: PhotosPickerItem?
 
-    init(user: UserMe, save: SaveProfileUseCase) {
+    init(user: UserMe, save: SaveProfileUseCase, close: @escaping () -> Void) {
+        self.close = close
         _model = StateObject(wrappedValue: EditProfileViewModel(user: user, save: save))
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                SheetHeader(title: "Редактировать профиль") { dismiss() }
+        ProfileOverlayView(title: "Редактировать профиль", close: close) {
+            VStack(spacing: 0) {
                 if let image = model.preview {
                     Image(decorative: image, scale: 1)
-                        .resizable().scaledToFill().frame(width: 74, height: 74).clipShape(Circle())
+                        .resizable().scaledToFill().frame(width: 92, height: 92).clipShape(Circle())
                 } else {
-                    AvatarView(url: model.user.avatarURL, initials: model.user.initials, size: 74)
+                    AvatarView(url: model.user.avatarURL, initials: model.user.initials, size: 92)
                 }
                 PhotosPicker(selection: $item, matching: .images, preferredItemEncoding: .current) {
                     Label { Text("Изменить фото") } icon: { Image("v2Camera").resizable().frame(width: 21, height: 21) }
                 }
                 .foregroundStyle(Theme.accent)
+                .frame(minHeight: 44)
+                .padding(.top, 6)
                 .accessibilityLabel("Сменить аватар")
                 TextField("Полное имя", text: Binding(get: { model.name }, set: model.setName))
                     .textContentType(.name)
-                    .keyboardType(.asciiCapable)
-                    .textFieldStyle(InputFieldStyle(icon: "v2User", fill: .white.opacity(0.05)))
+                    .focused($focused)
+                    .font(.body)
+                    .padding(.horizontal, 18)
+                    .frame(minHeight: 50)
+                    .background(.white.opacity(20/255), in: Capsule())
+                    .overlay(Capsule().strokeBorder(focused ? Theme.accent : .white.opacity(0.18)))
+                    .padding(.top, 22)
                 if let error = model.error {
                     StatusMessage(text: error)
                 }
                 Button {
-                    Task { if await model.save() { dismiss() } }
+                    Task { if await model.save() { close() } }
                 } label: {
                     Text(model.busy ? "Загрузка…" : "Сохранить").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(ActionButtonStyle(wide: true))
+                .buttonStyle(ActionButtonStyle(overlay: true))
+                .padding(.top, 16)
             }
-            .padding(22)
+            .padding(.top, 26)
         }
-        .sheetSurface()
-        .presentationDetents([.fraction(0.83)])
         .disabled(model.busy)
-        .interactiveDismissDisabled(model.busy)
         .task(id: item) {
             guard let item else { return }
             await model.choosePhoto { try await item.loadTransferable(type: Data.self) }
@@ -61,6 +67,7 @@ struct EditProfileView: View {
     }
 
     private init(model: EditProfileViewModel) {
+        close = {}
         _model = StateObject(wrappedValue: model)
     }
     #endif

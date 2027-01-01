@@ -1,5 +1,4 @@
 enum AccountSheet: String, Identifiable, CaseIterable {
-    case edit
     case folder
     case ownBook
     case chooseBook
@@ -9,7 +8,6 @@ enum AccountSheet: String, Identifiable, CaseIterable {
 
     var title: String {
         switch self {
-        case .edit: "Редактировать профиль"
         case .folder: "Выгрузка из папки"
         case .ownBook: "Меню книги"
         case .chooseBook: "Выберите книгу"
