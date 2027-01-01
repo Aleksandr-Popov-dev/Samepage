@@ -111,7 +111,7 @@ final class FolderUploadViewModel: ObservableObject {
         files = paths.map { URL(filePath: $0) }
         states = paths.compactMap { failures[$0].map(UploadFileState.failed) }
         summary = saved.summary
-        if saved.summary.found == 0 { message = "Книги не найдены" }
+        if saved.summary.found == 0 { message = "В папке нет книг EPUB" }
     }
 
     // MARK: - Private Methods
@@ -133,7 +133,7 @@ final class FolderUploadViewModel: ObservableObject {
             summary = UploadSummary(found: found.count)
             report()
             if found.isEmpty {
-                message = "Книги не найдены"
+                message = "В папке нет книг EPUB"
                 return
             }
             try await queue.execute(files: found, folder: folder, session: session) { [weak self] index, state in

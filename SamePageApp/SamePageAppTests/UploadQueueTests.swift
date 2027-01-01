@@ -84,8 +84,8 @@ struct UploadQueueTests {
         #expect(model.summary == UploadSummary(found: 5, duplicates: 4, failed: 1))
         #expect(try local.storage.localSource() == nil)
         let summary = try #require(model.summary)
-        for running in [true, false] {
-            let view = UploadQueueView(summary: summary, running: running, files: model.files, states: model.states)
+        do {
+            let view = UploadQueueView(summary: summary, files: model.files, states: model.states)
             #expect(ImageRenderer(content: view.frame(width: 350, height: 650)).cgImage != nil)
         }
     }

@@ -17,6 +17,8 @@ struct MainView: View {
             if let window = viewModel.overlay, let user = auth.session?.user {
                 Group {
                     switch window {
+                    case .folder:
+                        FolderUploadView { viewModel.present(nil) }
                     case .edit:
                         EditProfileView(user: user, save: auth.saveProfile) { viewModel.present(nil) }
                     }

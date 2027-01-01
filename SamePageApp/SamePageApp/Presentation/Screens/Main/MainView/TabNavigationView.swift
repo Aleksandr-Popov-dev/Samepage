@@ -4,7 +4,6 @@ struct TabNavigationView: View {
     @EnvironmentObject private var main: MainViewModel
     @EnvironmentObject private var library: LibraryViewModel
     @EnvironmentObject private var auth: AuthViewModel
-    @EnvironmentObject private var folder: FolderUploadViewModel
     @EnvironmentObject private var invitations: FriendsViewModel
     @EnvironmentObject private var other: OtherProfileViewModel
     @Environment(\.scenePhase) private var scenePhase
@@ -24,17 +23,13 @@ struct TabNavigationView: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .sheet(item: Binding(get: { viewModel.sheet }, set: viewModel.present)) { window in
-            if window == .folder {
-                FolderUploadView().task { await folder.open() }
-            } else {
-                if window == .chooseBook, let user = other.profile?.user {
-                    NavigationStack {
-                        RecommendationView(choice: .bookFor(user)) { viewModel.present(nil) }
-                    }
-                    .presentationDetents([.fraction(0.83)])
-                } else {
-                    AccountSheetView(window: window, viewModel: viewModel)
+            if window == .chooseBook, let user = other.profile?.user {
+                NavigationStack {
+                    RecommendationView(choice: .bookFor(user)) { viewModel.present(nil) }
                 }
+                .presentationDetents([.fraction(0.83)])
+            } else {
+                AccountSheetView(window: window, viewModel: viewModel)
             }
         }
         .confirmRemoval("Удалить из друзей?", presented: Binding(
@@ -169,7 +164,7 @@ struct TabNavigationView: View {
             Text("Моя библиотека").font(Theme.section)
             Spacer()
             LibraryUploadView(showsResult: false)
-            Button { viewModel.present(.folder) } label: {
+            Button { main.present(.folder) } label: {
                 Image("v2Folders").resizable().frame(width: 23, height: 23)
                     .foregroundStyle(Theme.accent).frame(width: 44, height: 44).contentShape(Rectangle())
             }
