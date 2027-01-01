@@ -13,6 +13,7 @@ struct CurrentLibraryItemDTO: Decodable {
     let status: String
     let progress: Double
     let updatedAt: String
+    var description: String?
     let translator: String?
     let publicationYear: Int?
     let createdAt: String?

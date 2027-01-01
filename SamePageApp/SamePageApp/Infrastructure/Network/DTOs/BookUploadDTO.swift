@@ -7,6 +7,7 @@ nonisolated struct BookUploadDTO: Encodable, Sendable {
     let language: String
     let formatVersion: Int
     let chapters: [Chapter]
+    var description: String?
     let translator: String?
     let publicationYear: Int?
     let status: String

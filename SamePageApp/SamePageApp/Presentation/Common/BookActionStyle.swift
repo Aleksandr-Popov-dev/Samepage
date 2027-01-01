@@ -6,15 +6,15 @@ struct BookActionStyle: LabelStyle {
     var choice = false
 
     func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: choice ? 15 : 10) {
-            configuration.icon.font(.system(size: 21)).frame(width: choice ? 35 : 21)
+        HStack(spacing: choice ? 15 : 6) {
+            configuration.icon.font(.system(size: 21)).frame(width: choice ? 35 : 19)
                 .foregroundStyle(choice ? Theme.accent : .primary)
-            configuration.title.font(.system(size: choice ? 16 : 17, weight: choice ? .regular : .semibold))
-                .tracking(-0.25)
+            configuration.title.font(.system(size: choice ? 16 : primary ? 15 : 14, weight: choice ? .regular : .semibold))
+                .tracking(-0.25).minimumScaleFactor(0.82)
         }
-        .padding(.horizontal, choice ? 6 : 18)
+        .padding(.horizontal, choice ? 6 : 8)
         .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, minHeight: choice ? 53 : 54, alignment: choice ? .leading : .center)
+        .frame(maxWidth: .infinity, minHeight: choice ? 53 : 44, alignment: choice ? .leading : .center)
         .foregroundStyle(destructive ? Theme.error : primary ? .black : Theme.text)
         .background(fill, in: Capsule())
         .contentShape(Capsule())

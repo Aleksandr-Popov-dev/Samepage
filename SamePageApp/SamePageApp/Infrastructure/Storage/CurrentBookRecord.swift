@@ -7,6 +7,7 @@ final class CurrentBookRecord {
     var title: String
     var author: String
     var language: String
+    var annotation: String?
     var translator: String?
     var publicationYear: Int?
     var contentHash: String?
@@ -24,6 +25,7 @@ final class CurrentBookRecord {
         author = book.author
         language = book.language
         contentHash = book.contentHash
+        annotation = book.description
         translator = book.translator
         publicationYear = book.publicationYear
         statusRaw = status.rawValue

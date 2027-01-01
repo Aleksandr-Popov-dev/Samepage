@@ -4,6 +4,7 @@ nonisolated struct EpubPackage {
     let title: String
     let author: String
     let language: String
+    var description: String?
     let translator: String?
     let publicationYear: Int?
     let coverPath: String?
@@ -17,6 +18,7 @@ nonisolated struct EpubPackage {
         var roles: [String: String] = [:]
         var metadata: [String: String] = [:]
         var year: Int?
+        var annotation: String?
         var language = ""
         var field = ""
         var manifest: [String: (href: String, mediaType: String?)] = [:]
@@ -63,6 +65,7 @@ nonisolated struct EpubPackage {
             guard tags.count == 3, tags[1] == "metadata" else { return }
             let value = field.trimmingCharacters(in: .whitespacesAndNewlines)
             switch tags[2] {
+            case "description" where annotation == nil && !value.isEmpty: annotation = value
             case "title" where title.isEmpty: title = value
             case "creator", "contributor":
                 if !value.isEmpty {
@@ -80,6 +83,7 @@ nonisolated struct EpubPackage {
         try reader.read(archive.read(path), root: "package")
         guard invalid == false, spine.isEmpty == false else { throw BookImportError.invalidStructure }
 
+        description = annotation
         self.title = title.isEmpty ? "Без названия" : String(title.unicodeScalars.prefix(500))
         var authors: [String] = []
         var translators: [String] = []

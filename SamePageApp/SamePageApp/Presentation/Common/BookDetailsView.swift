@@ -37,7 +37,17 @@ struct BookDetailsView<Actions: View>: View {
                             .foregroundStyle(.white.opacity(218/255)).multilineTextAlignment(.center)
                             .padding(.top, 12)
                     }
-                    progress.padding(.horizontal, 6).padding(.top, 42).padding(.bottom, 38)
+                    progress.padding(.horizontal, 6).padding(.top, 42).padding(.bottom, 26)
+                    if let text = book.description {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Описание").font(.system(size: 18, weight: .semibold))
+                                .accessibilityAddTraits(.isHeader)
+                            Text(text).font(.system(size: 15)).lineSpacing(4.3)
+                                .foregroundStyle(.white.opacity(224/255))
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 6).padding(.bottom, 24)
+                    }
                     VStack(spacing: 12) { actions() }
                         .environment(\.leavingBookDetails, $leaving)
                         .buttonStyle(DetailButtonStyle()).labelStyle(BookActionStyle())

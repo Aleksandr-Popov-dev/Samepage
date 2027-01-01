@@ -71,6 +71,22 @@ final class BookDetailsUITests: XCTestCase {
     }
 
     @MainActor
+    func testMenuCancellation() throws {
+        try start()
+        let id = try XCTUnwrap(env["DETAILS_BOOK"])
+        tap("Отложенное")
+        tap("library-" + id)
+        tap("Ещё действия")
+        XCTAssertTrue(app.buttons["mark-finished"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["mark-postponed"].exists)
+        tap("Удалить из библиотеки")
+        tap("Отмена")
+        tap("Ещё действия")
+        tap("Закрыть")
+        tap("Назад")
+    }
+
+    @MainActor
     func testActions() throws {
         try start()
         let id = try XCTUnwrap(env["DETAILS_BOOK"])
@@ -82,7 +98,8 @@ final class BookDetailsUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Выберите друга"].waitForExistence(timeout: 6))
         tap("Закрыть")
         progress("43%")
-        tap("Удалить")
+        tap("Ещё действия")
+        tap("Удалить из библиотеки")
         tap("Отмена")
         progress("43%")
         tap("Назад")
@@ -100,13 +117,15 @@ final class BookDetailsUITests: XCTestCase {
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Ася'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 8))
         row.tap()
+        tap("Ещё действия")
         tap("mark-finished")
         tap("Прочитано")
         XCTAssertTrue(row.waitForExistence(timeout: 8))
         row.tap()
         progress("100%")
+        tap("Ещё действия")
         XCTAssertFalse(app.buttons["mark-finished"].exists)
-        tap("Удалить")
+        tap("Удалить из библиотеки")
         app.buttons["confirm-removal"].tap()
         XCTAssertTrue(app.staticTexts["Пусто"].waitForExistence(timeout: 8))
     }

@@ -41,7 +41,7 @@ struct CatalogRepository: CatalogRepositoryProtocol {
     private func item(_ dto: CatalogItemDTO) throws -> CatalogItem {
         guard dto.isPublished else { throw APIError.invalidResponse }
         return try CatalogItem(
-            id: dto.bookId, title: dto.title, author: dto.author, translator: dto.translator,
+            id: dto.bookId, title: dto.title, author: dto.author, description: dto.description, translator: dto.translator,
             publicationYear: dto.publicationYear, cover: dto.cover,
             source: dto.sourceUrl.flatMap { URL(string: $0) }, attribution: dto.attribution,
             libraryItem: dto.libraryItem.map(personal)
@@ -54,7 +54,7 @@ struct CatalogRepository: CatalogRepositoryProtocol {
         return LibraryItem(
             cover: dto.cover, id: dto.bookId, title: dto.title, author: dto.author,
             language: dto.language, status: status, progress: dto.progress, updatedAt: date,
-            translator: dto.translator, publicationYear: dto.publicationYear,
+            description: dto.description, translator: dto.translator, publicationYear: dto.publicationYear,
             createdAt: dto.createdAt.flatMap { try? Date($0, strategy: .iso8601) },
             source: dto.sourceUrl.flatMap { URL(string: $0) }, attribution: dto.attribution
         )

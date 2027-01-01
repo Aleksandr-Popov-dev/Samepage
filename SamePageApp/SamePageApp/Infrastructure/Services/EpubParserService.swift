@@ -47,7 +47,7 @@ nonisolated struct EpubParserService: Sendable {
         var book = Book(
             id: UUID(), title: package.title, author: package.author,
             language: package.language, formatVersion: 1, chapters: chapters,
-            translator: package.translator, publicationYear: package.publicationYear
+            description: package.description, translator: package.translator, publicationYear: package.publicationYear
         )
         book.embeddedCover = cover
         return book

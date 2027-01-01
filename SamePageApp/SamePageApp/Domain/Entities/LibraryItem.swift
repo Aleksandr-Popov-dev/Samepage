@@ -10,6 +10,7 @@ nonisolated struct LibraryItem: Identifiable, Equatable, Sendable {
     let progress: Double
     let updatedAt: Date
 
+    var description: String?
     var translator: String?
     var publicationYear: Int?
     var createdAt: Date?

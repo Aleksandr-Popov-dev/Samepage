@@ -5,6 +5,7 @@ struct CatalogItemDTO: Decodable {
     let title: String
     let author: String
     let isPublished: Bool
+    var description: String?
     let translator: String?
     let publicationYear: Int?
     let cover: BookCover?

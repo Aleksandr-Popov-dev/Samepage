@@ -4,31 +4,47 @@ struct LibraryMenuView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var recommending = false
     @State private var confirmsRemoval = false
+    @State private var more = false
+    @State private var pending: LibraryAction?
+    @AccessibilityFocusState private var focused: Bool
     let item: LibraryItem
     let perform: (LibraryAction) -> Void
 
     var body: some View {
         BookDetailsView(book: BookDetails(item), back: { dismiss() }) {
-            ReadBookButton { perform(.status(.reading)) }
-            Button { recommending = true } label: {
-                Label { Text("Порекомендовать") } icon: { Image("v2Send").resizable().frame(width: 21, height: 21) }
+            HStack(spacing: 9) {
+                ReadBookButton { perform(.status(.reading)) }
+                Button { recommending = true } label: {
+                    Image("v2Send").resizable().frame(width: 19, height: 19)
+                        .frame(width: 44, height: 44).background(.white.opacity(32/255), in: Circle())
+                }.accessibilityLabel("Порекомендовать")
+                Button { more = true } label: {
+                    Image(systemName: "ellipsis").font(.system(size: 19, weight: .bold))
+                        .frame(width: 44, height: 44).background(.white.opacity(32/255), in: Circle())
+                }.accessibilityLabel("Ещё действия").accessibilityFocused($focused)
             }
-            if item.status != .finished {
-                Button { perform(.status(.finished)) } label: {
-                    Label { Text("Прочитано") } icon: { Image("v2Success").resizable().frame(width: 21, height: 21) }
+        }
+        .sheet(isPresented: $more, onDismiss: {
+            focused = true
+            guard let action = pending else { return }
+            pending = nil
+            if case .delete = action { confirmsRemoval = true } else { perform(action) }
+        }) {
+            VStack(spacing: 12) {
+                SheetHeader(title: "Действия с книгой") { more = false }
+                if item.status != .finished {
+                    Button("Прочитано") { pending = .status(.finished); more = false }
+                        .accessibilityIdentifier("mark-finished")
                 }
-                .accessibilityIdentifier("mark-finished")
-            }
-            if item.status != .postponed {
-                Button { perform(.status(.postponed)) } label: {
-                    Label { Text("В отложенное") } icon: { Image("v2Later").resizable().frame(width: 21, height: 21) }
+                if item.status != .postponed {
+                    Button("В отложенное") { pending = .status(.postponed); more = false }
+                        .accessibilityIdentifier("mark-postponed")
                 }
-                .accessibilityIdentifier("mark-postponed")
+                Button("Удалить из библиотеки", role: .destructive) { pending = .delete; more = false }
+                    .foregroundStyle(Theme.error)
             }
-            Button(role: .destructive) { confirmsRemoval = true } label: {
-                Label { Text("Удалить") } icon: { Image("v2Trash").resizable().frame(width: 21, height: 21) }
-            }
-            .labelStyle(BookActionStyle(destructive: true))
+            .buttonStyle(.bordered).controlSize(.large).padding().sheetSurface()
+            .presentationDetents([.height(item.status == .reading ? 300 : 240), .large])
         }
         .sheet(isPresented: $recommending) {
             RecommendationView(choice: .friendFor(item)) { recommending = false }

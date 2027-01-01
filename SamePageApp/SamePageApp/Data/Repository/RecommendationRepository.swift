@@ -9,7 +9,7 @@ struct RecommendationRepository: RecommendationRepositoryProtocol {
             book: file.map {
                 .init(id: id, title: $0.title, author: $0.author, language: $0.language,
                       formatVersion: $0.formatVersion, chapters: $0.chapters,
-                      translator: $0.translator, publicationYear: $0.publicationYear)
+                      description: $0.description, translator: $0.translator, publicationYear: $0.publicationYear)
             }
         )
         let request = APIRequest(
@@ -57,7 +57,7 @@ struct RecommendationRepository: RecommendationRepositoryProtocol {
         return LibraryItem(
             cover: dto.cover, id: dto.bookId, title: dto.title, author: dto.author, language: dto.language,
             status: status, progress: dto.progress, updatedAt: date,
-            translator: dto.translator, publicationYear: dto.publicationYear,
+            description: dto.description, translator: dto.translator, publicationYear: dto.publicationYear,
             createdAt: dto.createdAt.flatMap { try? Date($0, strategy: .iso8601) }
         )
     }

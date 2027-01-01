@@ -6,6 +6,16 @@ import Testing
 @MainActor
 struct EditionTests {
     @Test
+    func annotation() {
+        var item = CatalogItem(id: UUID(), title: "Книга", author: "")
+        #expect(BookDetails(item).description == nil)
+        item.description = "  \n"
+        #expect(BookDetails(item).description == nil)
+        item.description = String(repeating: "Глава. ", count: 1000)
+        #expect(BookDetails(item).description?.count == 6999)
+    }
+
+    @Test
     func pythonVector() {
         let chapters = [
             Chapter(id: 5, title: "И\u{0306}/я", text: "\"Текст\"\r\nстрока\r\\\t"),
@@ -27,12 +37,13 @@ struct EditionTests {
         fixture.files["OPS/package.opf"] = fixture.files["OPS/package.opf"]?.replacingOccurrences(
             of: "</metadata>", with: """
             <dc:contributor id="t">Переводчик</dc:contributor><meta refines="#t" property="role">trl</meta>
-            <dc:date>1998-01-01</dc:date></metadata>
+            <dc:description> Аннотация </dc:description><dc:date>1998-01-01</dc:date></metadata>
             """
         )
         let url = try fixture.write()
         defer { try? FileManager.default.removeItem(at: url) }
         let book = try await EpubParserService().parse(url)
+        #expect(book.description == "Аннотация")
         #expect(book.publicationYear == 1998 && book.translator == "Переводчик")
         var requests = 0
         let client = APIClient(baseURL: "https://example.com", sessions: sessions) { request in
@@ -62,6 +73,7 @@ struct EditionTests {
             } else {
                 #expect(body["chapters"] != nil && body["matched_book_id"] == nil)
                 #expect(body["publication_year"] as? Int == 1998)
+                #expect(body["description"] as? String == "Аннотация")
                 #expect(body["translator"] as? String == book.translator)
             }
             return try result(201, """

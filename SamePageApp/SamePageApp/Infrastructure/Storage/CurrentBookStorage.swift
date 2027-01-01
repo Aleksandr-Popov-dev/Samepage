@@ -22,7 +22,7 @@ final class CurrentBookStorage {
               record.modelContext != nil else { return nil }
         var book = await Book.assemble(
             id: id, title: record.title, author: record.author, language: record.language,
-            chapters: file.chapters, translator: record.translator, publicationYear: record.publicationYear
+            chapters: file.chapters, description: record.annotation, translator: record.translator, publicationYear: record.publicationYear
         )
         guard record.modelContext != nil else { return nil }
         book.embeddedCover = try? Data(contentsOf: directory.appending(path: "embedded-\(id)"))
@@ -49,7 +49,7 @@ final class CurrentBookStorage {
             id: record.id, title: record.title, author: record.author, language: record.language,
             userID: record.libraryUserID, serverBookID: record.serverBookID, status: status,
             progress: status == .finished ? 1 : position.progress, updatedAt: record.updatedAt,
-            isUntouchedImport: record.isUntouchedImport, translator: record.translator,
+            isUntouchedImport: record.isUntouchedImport, description: record.annotation, translator: record.translator,
             publicationYear: record.publicationYear, contentHash: record.contentHash
         )
     }

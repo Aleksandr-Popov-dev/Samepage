@@ -4,6 +4,7 @@ nonisolated struct CatalogItem: Identifiable, Equatable, Sendable {
     let id: UUID
     let title: String
     let author: String
+    var description: String?
     var translator: String?
     var publicationYear: Int?
     var cover: BookCover?

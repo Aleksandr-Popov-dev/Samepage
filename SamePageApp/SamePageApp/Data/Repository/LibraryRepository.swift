@@ -58,7 +58,7 @@ struct LibraryRepository: LibraryRepositoryProtocol {
         return try await send(BookUploadDTO(
             id: requestID, title: book.title, author: book.author, language: book.language,
             formatVersion: book.formatVersion, chapters: book.chapters,
-            translator: book.translator, publicationYear: book.publicationYear,
+            description: book.description, translator: book.translator, publicationYear: book.publicationYear,
             status: status.rawValue, progress: progress, updatedAt: date
         ))
     }
@@ -117,7 +117,7 @@ extension LibraryRepository: BookDownloadRepositoryProtocol {
             cover: item.cover, id: item.bookId, title: item.title, author: item.author, language: item.language,
             userID: userID, serverBookID: item.bookId, status: .reading, progress: item.progress,
             updatedAt: date, isUntouchedImport: false,
-            translator: item.translator, publicationYear: item.publicationYear
+            description: item.description, translator: item.translator, publicationYear: item.publicationYear
         )
     }
 
@@ -175,7 +175,7 @@ extension LibraryRepository: LibraryListRepositoryProtocol {
             return LibraryItem(
                 cover: dto.cover, id: dto.bookId, title: dto.title, author: dto.author, language: dto.language,
                 status: status, progress: dto.progress, updatedAt: date,
-                translator: dto.translator, publicationYear: dto.publicationYear,
+                description: dto.description, translator: dto.translator, publicationYear: dto.publicationYear,
                 createdAt: dto.createdAt.flatMap { try? Date($0, strategy: .iso8601) },
                 isPublished: dto.isPublished == true, ownBookID: dto.ownBookId,
                 source: dto.sourceUrl.flatMap { URL(string: $0) }, attribution: dto.attribution
@@ -199,7 +199,7 @@ extension LibraryRepository: LibraryActionRepositoryProtocol {
         return LibraryItem(
             cover: dto.cover, id: dto.bookId, title: dto.title, author: dto.author, language: dto.language,
             status: status, progress: dto.progress, updatedAt: date,
-            translator: dto.translator, publicationYear: dto.publicationYear,
+            description: dto.description, translator: dto.translator, publicationYear: dto.publicationYear,
             createdAt: dto.createdAt.flatMap { try? Date($0, strategy: .iso8601) },
             source: dto.sourceUrl.flatMap { URL(string: $0) }, attribution: dto.attribution
         )
@@ -222,7 +222,7 @@ extension LibraryRepository: LibraryActionRepositoryProtocol {
         return LibraryItem(
             cover: dto.cover, id: id, title: dto.title, author: dto.author, language: dto.language,
             status: status, progress: dto.progress, updatedAt: date,
-            translator: dto.translator, publicationYear: dto.publicationYear,
+            description: dto.description, translator: dto.translator, publicationYear: dto.publicationYear,
             createdAt: dto.createdAt.flatMap { try? Date($0, strategy: .iso8601) },
             source: dto.sourceUrl.flatMap { URL(string: $0) }, attribution: dto.attribution
         )

@@ -8,6 +8,7 @@ nonisolated struct Book: Equatable, Sendable {
     let formatVersion: Int
     let chapters: [Chapter]
 
+    var description: String?
     let translator: String?
     let publicationYear: Int?
     var embeddedCover: Data?
@@ -15,7 +16,7 @@ nonisolated struct Book: Equatable, Sendable {
 
     init(
         id: UUID, title: String, author: String, language: String, formatVersion: Int,
-        chapters: [Chapter], translator: String? = nil, publicationYear: Int? = nil
+        chapters: [Chapter], description: String? = nil, translator: String? = nil, publicationYear: Int? = nil
     ) {
         self.id = id
         self.title = title
@@ -23,6 +24,7 @@ nonisolated struct Book: Equatable, Sendable {
         self.language = language
         self.formatVersion = formatVersion
         self.chapters = chapters
+        self.description = description
         self.translator = translator
         self.publicationYear = publicationYear
         contentHash = BookContentHash.calculate(chapters)
@@ -31,10 +33,10 @@ nonisolated struct Book: Equatable, Sendable {
     @concurrent
     static func assemble(
         id: UUID, title: String, author: String, language: String, chapters: [Chapter],
-        translator: String?, publicationYear: Int?
+        description: String? = nil, translator: String?, publicationYear: Int?
     ) async -> Book {
         Book(id: id, title: title, author: author, language: language, formatVersion: 1,
-             chapters: chapters, translator: translator, publicationYear: publicationYear)
+             chapters: chapters, description: description, translator: translator, publicationYear: publicationYear)
     }
 
     func matches(_ other: Book) -> Bool {

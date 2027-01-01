@@ -19,7 +19,7 @@ struct ReadBookButton: View {
                 leaving.wrappedValue = false
             }
         } label: {
-            Label { Text("Читать") } icon: { Image("v2Book").resizable().frame(width: 21, height: 21) }
+            Label { Text("Читать") } icon: { Image("v2Book").resizable().frame(width: 19, height: 19) }
         }
         .labelStyle(BookActionStyle(primary: true))
     }

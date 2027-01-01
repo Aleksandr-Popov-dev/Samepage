@@ -29,7 +29,7 @@ struct RestoreCurrentBookUseCase {
         let chapters = try await library.chapters(bookID: serverID, userID: userID)
         let book = await Book.assemble(
             id: source.id, title: source.title, author: source.author, language: source.language,
-            chapters: chapters, translator: source.translator, publicationYear: source.publicationYear
+            chapters: chapters, description: source.description, translator: source.translator, publicationYear: source.publicationYear
         )
         if let hash = source.contentHash, hash != book.contentHash { throw APIError.invalidResponse }
         guard let layout = try await paginate.execute(book, style: style, progress: source.progress) else {
