@@ -15,40 +15,59 @@ struct UploadFolderUseCase {
             guard upload.sessionID == session else { throw CancellationError() }
         }
 
-        @MainActor @Sendable func prepare(_ index: Int) async throws -> Book? {
+        @MainActor @Sendable func prepare(_ index: Int) async throws -> Result<Book, BookImportError>? {
             guard files.indices.contains(index) else { return nil }
             try check()
             update(index, .unpacking)
             do {
-                return try await repository.prepare(files[index], in: folder)
+                return .success(try await repository.prepare(files[index], in: folder))
             } catch {
                 try check()
-                let reason = error as? BookImportError == .accessDenied
-                    ? "нет доступа к файлу" : "файл повреждён или не поддерживается"
-                update(index, .failed(reason))
-                return nil
+                return .failure(error as? BookImportError ?? .invalidStructure)
             }
         }
 
+        // Отложить ошибку опережающей распаковки до завершения текущей отправки.
         var current = try await prepare(0)
         for index in files.indices {
             try check()
+            guard let currentBook = current else { return }
+            let book: Book
+            switch currentBook {
+            case .success(let value): book = value
+            case .failure(let error):
+                update(index, .failed(reason(error)))
+                return
+            }
+            update(index, .uploading)
             async let next = prepare(index + 1)
-            if let book = current {
-                update(index, .uploading)
-                do {
-                    let result = try await upload.execute(book, sessionID: session)
-                    update(index, result.duplicate ? .duplicate : .added)
-                } catch {
-                    try check()
-                    if case APIError.server(413, _, _) = error {
-                        update(index, .failed("книга больше 20 МБ"))
-                    } else {
-                        update(index, .failed("сеть или сервер"))
-                    }
+            do {
+                let result = try await upload.execute(book, sessionID: session)
+                update(index, result.duplicate ? .duplicate : .added)
+            } catch {
+                try check()
+                let message: String
+                switch error as? APIError {
+                case .server(413, _, _): message = "Книга больше 20 МБ."
+                case .offline: message = "Нет подключения к интернету."
+                case .server(_, _, let text): message = text
+                case .invalidResponse: message = "Не удалось обработать ответ сервера."
+                default: message = "Сервер недоступен, попробуйте позже."
                 }
+                update(index, .failed(message))
+                return
             }
             current = try await next
+        }
+    }
+
+    private func reason(_ error: BookImportError) -> String {
+        switch error {
+        case .accessDenied: "Файл недоступен. Проверьте подключение к iCloud."
+        case .protectedContent: "Файл защищён DRM."
+        case .tooLarge: "Книга больше 20 МБ."
+        case .noText: "В книге нет текста."
+        default: "Файл повреждён или не поддерживается."
         }
     }
 }

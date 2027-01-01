@@ -49,7 +49,7 @@ struct FolderUploadTests {
         await restored.start()
         #expect(restored.files.map(\.lastPathComponent) == ["a.epub", "z.EPUB", "b.epub"])
         await restored.selected(.success([empty]))
-        #expect(restored.summary?.found == 3)
+        #expect(restored.summary == nil)
         await restored.start()
         #expect(restored.message == "В папке нет книг EPUB")
         try FileManager.default.removeItem(at: empty)

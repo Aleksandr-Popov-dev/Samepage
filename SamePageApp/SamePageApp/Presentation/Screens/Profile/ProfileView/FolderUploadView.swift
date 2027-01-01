@@ -31,9 +31,11 @@ struct FolderUploadView: View {
                 UploadQueueView(summary: model.summary, files: model.files, states: model.states)
                     .padding(.top, 24)
                 Button("Остановить") { model.cancel() }
-                    .buttonStyle(ActionButtonStyle(primary: false)).padding(.top, 20)
+                    .buttonStyle(ActionButtonStyle(primary: false, overlay: true)).padding(.top, 20)
             } else if model.busy {
                 ProgressView("Загрузка…").padding(.top, 20)
+            } else if let pause = model.pause, model.folder != nil {
+                recovery(pause)
             } else {
                 if let message = model.message {
                     Text(message).font(.system(size: 17, weight: .semibold))
@@ -42,9 +44,9 @@ struct FolderUploadView: View {
                 }
                 if model.folder != nil {
                     Button("Выгрузить") { Task { await model.start() } }
-                        .buttonStyle(ActionButtonStyle()).disabled(single.busy).padding(.top, 20)
+                        .buttonStyle(ActionButtonStyle(overlay: true)).disabled(single.busy).padding(.top, 20)
                 } else {
-                    Button("Сменить папку") { model.choose(true) }.buttonStyle(ActionButtonStyle())
+                    Button("Сменить папку") { model.choose(true) }.buttonStyle(ActionButtonStyle(overlay: true))
                 }
             }
         }
@@ -59,10 +61,43 @@ struct FolderUploadView: View {
         }
     }
 
+    @ViewBuilder private func recovery(_ pause: UploadPause) -> some View {
+        VStack(spacing: 0) {
+            switch pause {
+            case .file(let uploading):
+                notice(uploading ? "Не удалось выгрузить файл" : "Не удалось открыть файл", model.failureText)
+                Button("Повторить попытку") { Task { await model.resume() } }
+                Button("Продолжить без этого файла") { Task { await model.resume(skip: true) } }
+                    .buttonStyle(ActionButtonStyle(primary: false, overlay: true)).padding(.top, 12)
+            case .stopped, .interrupted:
+                notice(pause == .stopped ? "Выгрузка остановлена" : "Система прервала выгрузку",
+                       "Уже добавленные книги остались в библиотеке.")
+                Button("Продолжить выгрузку") { Task { await model.resume() } }
+            case .skipped:
+                let singleFile = model.skippedNames.count == 1
+                let names = model.skippedNames.joined(separator: ", ")
+                notice("Выгрузка завершена", singleFile ? "Пропущен файл \(names)." : "Пропущены файлы \(names).")
+                Button(singleFile ? "Выгрузить пропущенный файл" : "Выгрузить пропущенные файлы") {
+                    Task { await model.resume() }
+                }
+                Button("Готово") { model.done(); close() }
+                    .buttonStyle(ActionButtonStyle(primary: false, overlay: true)).padding(.top, 12)
+            }
+        }
+        .buttonStyle(ActionButtonStyle(overlay: true)).disabled(single.busy).padding(.top, 22)
+    }
+
+    private func notice(_ title: String, _ detail: String) -> some View {
+        VStack(spacing: 5) {
+            Text(title).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.error)
+            Text(detail).font(.system(size: 15))
+        }.multilineTextAlignment(.center).padding(.bottom, 20)
+    }
+
     #if DEBUG
-    static func preview(busy: Bool = false, message: String? = nil) -> some View {
+    static func preview(busy: Bool = false, message: String? = nil, pause: UploadPause? = nil) -> some View {
         let model = AppDependencies().makeFolderUploadViewModel()
-        model.configurePreview(busy: busy, message: message)
+        model.configurePreview(busy: busy, message: message, pause: pause)
         return FolderUploadView {}.environmentObject(model)
             .environmentObject(AppDependencies().makeLibraryUploadViewModel())
     }
@@ -70,6 +105,11 @@ struct FolderUploadView: View {
 }
 
 #if DEBUG
+#Preview("Пропуск") { FolderUploadView.preview(pause: .skipped) }
+#Preview("Остановлено") { FolderUploadView.preview(pause: .stopped) }
+#Preview("Прервано") { FolderUploadView.preview(pause: .interrupted) }
+#Preview("Ошибка файла") { FolderUploadView.preview(pause: .file(uploading: false)) }
+#Preview("Ошибка сети") { FolderUploadView.preview(pause: .file(uploading: true)) }
 #Preview("Папка") { FolderUploadView.preview() }
 #Preview("Поиск") { FolderUploadView.preview(busy: true) }
 #Preview("Пусто") { FolderUploadView.preview(message: "В папке нет книг EPUB") }

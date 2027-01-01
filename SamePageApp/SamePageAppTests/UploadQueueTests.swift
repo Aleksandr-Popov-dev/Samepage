@@ -49,6 +49,15 @@ struct UploadQueueTests {
     }
 
     @Test
+    func recoveryPreviews() {
+        let cases: [UploadPause?] = [nil, .stopped, .interrupted, .skipped, .file(uploading: true), .file(uploading: false)]
+        for pause in cases {
+            let view = FolderUploadView.preview(pause: pause).frame(width: 390, height: 844)
+            #expect(ImageRenderer(content: view).cgImage != nil)
+        }
+    }
+
+    @Test
     func pipelineAndRepeat() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         var sent = 0
@@ -75,13 +84,21 @@ struct UploadQueueTests {
         #expect(sent == 1 && model.choosing == false)
         gate.continuation.finish()
         await run.value
-        #expect(model.summary == UploadSummary(found: 5, added: 1, duplicates: 1, failed: 3))
-        #expect(model.states == [.added, .duplicate, .failed("файл повреждён или не поддерживается"),
-                                 .failed("книга больше 20 МБ"), .failed("сеть или сервер")])
+        #expect(model.pause == .file(uploading: false) && sent == 2)
+        #expect(model.failureText.contains("3.epub"))
         await model.open()
-        #expect(model.summary?.remaining == 0 && model.addedCount == 1)
-        await model.start()
-        #expect(model.summary == UploadSummary(found: 5, duplicates: 4, failed: 1))
+        await model.resume(skip: true)
+        #expect(model.pause == .file(uploading: true) && model.failureText.contains("20 МБ"))
+        await model.resume(skip: true)
+        #expect(model.pause == .file(uploading: true) && sent == 4)
+        await model.resume(skip: true)
+        #expect(model.pause == .skipped && model.skippedNames.count == 3)
+        #expect(model.summary == UploadSummary(found: 5, added: 1, duplicates: 1, failed: 3))
+        try FileManager.default.removeItem(at: root.appending(path: "3.epub"))
+        try FileManager.default.copyItem(at: root.appending(path: "1.epub"), to: root.appending(path: "3.epub"))
+        await model.resume()
+        #expect(model.summary == UploadSummary(found: 3, duplicates: 3))
+        #expect(model.pause == nil && sent == 7)
         #expect(try local.storage.localSource() == nil)
         let summary = try #require(model.summary)
         do {
@@ -91,7 +108,7 @@ struct UploadQueueTests {
     }
 
     @Test
-    func missingFileDoesNotStopQueue() async throws {
+    func missingFilePausesQueue() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let model = try await setup { request in try response(request, 201) }
         let repo = FolderRepository(
@@ -109,8 +126,8 @@ struct UploadQueueTests {
         let queue = UploadFolderUseCase(repository: repo, upload: UploadLibraryBookUseCase(repository: library))
         var states = Array(repeating: UploadFileState.waiting, count: files.count)
         try await queue.execute(files: files, folder: folder, session: sessions.sessionID) { states[$0] = $1 }
-        #expect(states.first == .failed("нет доступа к файлу"))
-        #expect(states.last == .added)
+        #expect(states.first == .failed("Файл недоступен. Проверьте подключение к iCloud."))
+        #expect(states.last == .waiting)
     }
 
     @Test
@@ -131,7 +148,10 @@ struct UploadQueueTests {
         await run.value
         #expect(calls == 2 && model.running == false)
         #expect(model.summary?.added == 1)
-        #expect(model.summary?.remaining == 4 || model.summary?.remaining == 3)
+        #expect(model.summary?.remaining == 4 && model.pause == .stopped)
+        await model.resume()
+        #expect(calls == 3 && model.summary?.added == 2)
+        #expect(model.pause == .file(uploading: false))
     }
 
     @Test

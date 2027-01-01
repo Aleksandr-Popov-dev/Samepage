@@ -11,7 +11,7 @@ nonisolated struct UploadSummary: Codable, Equatable, Sendable {
         switch state {
         case .added: added += 1
         case .duplicate: duplicates += 1
-        case .failed: failed += 1
+        case .skipped: failed += 1
         default: break
         }
     }

@@ -14,6 +14,7 @@ final class FolderUploadViewModel: ObservableObject {
     @Published private(set) var states: [UploadFileState] = []
     @Published private(set) var summary: UploadSummary?
     @Published private(set) var running = false
+    @Published private(set) var pause: UploadPause?
     @Published private(set) var addedCount = 0
 
     // MARK: - Dependencies
@@ -24,7 +25,8 @@ final class FolderUploadViewModel: ObservableObject {
     private let queue: UploadFolderUseCase
     private let background: ContinueUploadUseCase?
     private var userID: UUID?
-    private var failures: [String: String] = [:]
+    private var restored: UploadCheckpoint?
+    private var systemStop = false
     private var work: Task<Void, Never>?
 
     // MARK: - Init
@@ -47,6 +49,7 @@ final class FolderUploadViewModel: ObservableObject {
         defer { busy = false }
         do {
             folder = try await select.execute()
+            if let folder { restore(in: folder) }
         } catch {
             folder = nil
         }
@@ -64,7 +67,13 @@ final class FolderUploadViewModel: ObservableObject {
         defer { busy = false }
         do {
             guard let url = try result.get().first else { return }
-            folder = try await select.execute(url)
+            guard let selected = try await select.execute(url) else { throw BookImportError.accessDenied }
+            if folder?.url != selected.url && restored == nil {
+                clearResult()
+                background?.clear(userID: userID)
+            }
+            folder = selected
+            restore(in: selected)
             message = nil
         } catch CocoaError.userCancelled {
             return
@@ -73,21 +82,126 @@ final class FolderUploadViewModel: ObservableObject {
         }
     }
 
+    var failureText: String {
+        guard let index = states.firstIndex(where: { if case .failed = $0 { true } else { false } }),
+              case .failed(let reason) = states[index] else { return "" }
+        return "„\(files[index].lastPathComponent)“. \(reason)"
+    }
+
+    var skippedNames: [String] {
+        states.indices.filter { states[$0] == .skipped }.map { "„\(files[$0].lastPathComponent)“" }
+    }
+
     func start() async {
-        guard let folder, busy == false else { return }
+        guard !busy, folder != nil, pause == nil else { return }
+        done()
+        await launch()
+    }
+
+    func resume(skip: Bool = false) async {
+        guard !busy, folder != nil, let pause else { return }
+        if pause == .skipped {
+            files = states.indices.filter { states[$0] == .skipped }.map { files[$0] }
+            states = Array(repeating: .waiting, count: files.count)
+            summary = UploadSummary(found: files.count)
+        } else {
+            for index in states.indices {
+                if case .failed = states[index] {
+                    states[index] = skip ? .skipped : .waiting
+                    if skip { summary?.record(.skipped) }
+                }
+            }
+        }
+        await launch()
+    }
+
+    func cancel() {
+        work?.cancel()
+    }
+
+    func done() {
+        guard !busy else { return }
+        clearResult()
+        background?.clear(userID: userID)
+    }
+
+    func resetSession(userID: UUID?) {
+        cancel()
+        clearResult()
+        folder = nil
+        choosing = false
+        self.userID = userID
+        addedCount = 0
+        if let userID { restored = background?.restore(userID: userID) }
+    }
+
+    // MARK: - Private Methods
+
+    private func restore(in folder: UploadFolder) {
+        guard let saved = restored else { return }
+        restored = nil
+        guard let urls = saved.files(in: folder) else {
+            background?.clear(userID: userID)
+            return
+        }
+        files = urls
+        states = saved.states
+        summary = saved.summary
+        pause = saved.pause
+    }
+
+    private func clearResult() {
+        files = []
+        states = []
+        restored = nil
+        summary = nil
+        pause = nil
+        message = nil
+    }
+
+    private func launch() async {
+        guard let folder else { return }
         busy = true
         running = true
-        clearResult()
+        pause = nil
+        message = nil
+        systemStop = false
         let session = queue.sessionID
-        let cancelWork: @MainActor () -> Void = { [weak self] in self?.cancel() }
-        let task = Task {
-            guard Task.isCancelled == false, session == queue.sessionID else { return }
-            await background?.begin(userID: userID, cancel: cancelWork)
-            if Task.isCancelled == false && session == queue.sessionID {
+        let owner = userID
+        let task = Task { [self] in
+            guard owner == userID, session == queue.sessionID else { return }
+            if Task.isCancelled {
+                pause = .stopped
+                report(folder)
+                return
+            }
+            report(folder)
+            await background?.begin { [weak self] in
+                self?.systemStop = true
+                self?.cancel()
+            }
+            if !Task.isCancelled && session == queue.sessionID && owner == userID {
                 await run(folder, session: session)
             }
-            let complete = summary?.remaining == 0 && session == queue.sessionID
-            background?.finish(success: complete && Task.isCancelled == false)
+            guard owner == userID && session == queue.sessionID else {
+                background?.finish(success: false)
+                return
+            }
+            if Task.isCancelled && (summary == nil || summary?.remaining != 0) {
+                pause = systemStop ? .interrupted : .stopped
+            } else if summary?.remaining == 0 && states.contains(.skipped) {
+                pause = .skipped
+            }
+            for index in states.indices where states[index] == .unpacking || states[index] == .uploading {
+                states[index] = .waiting
+            }
+            let success = !files.isEmpty && pause == nil && summary?.remaining == 0
+            if success || message != nil {
+                background?.clear(userID: userID)
+            } else {
+                report(folder)
+            }
+            background?.finish(success: success)
         }
         work = task
         await task.value
@@ -96,71 +210,56 @@ final class FolderUploadViewModel: ObservableObject {
         busy = false
     }
 
-    func cancel() {
-        work?.cancel()
-    }
-
-    func resetSession(userID: UUID?) {
-        cancel()
-        clearResult()
-        self.userID = userID
-        addedCount = 0
-        guard let userID, let saved = background?.restore(userID: userID) else { return }
-        failures = saved.failures
-        let paths = failures.keys.sorted()
-        files = paths.map { URL(filePath: $0) }
-        states = paths.compactMap { failures[$0].map(UploadFileState.failed) }
-        summary = saved.summary
-        if saved.summary.found == 0 { message = "В папке нет книг EPUB" }
-    }
-
-    // MARK: - Private Methods
-
-    private func clearResult() {
-        files = []
-        states = []
-        failures = [:]
-        summary = nil
-        message = nil
-    }
-
     private func run(_ folder: UploadFolder, session: UUID) async {
         do {
-            let found = try await find.execute(in: folder)
-            guard queue.sessionID == session else { return }
-            files = found
-            states = Array(repeating: .waiting, count: found.count)
-            summary = UploadSummary(found: found.count)
-            report()
-            if found.isEmpty {
-                message = "В папке нет книг EPUB"
-                return
+            if files.isEmpty {
+                let found = try await find.execute(in: folder)
+                try Task.checkCancellation()
+                guard queue.sessionID == session else { return }
+                files = found
+                states = Array(repeating: .waiting, count: found.count)
+                summary = UploadSummary(found: found.count)
+                if found.isEmpty {
+                    message = "В папке нет книг EPUB"
+                    return
+                }
+                report(folder)
             }
-            try await queue.execute(files: found, folder: folder, session: session) { [weak self] index, state in
+            let pending = states.indices.filter { states[$0] == .waiting }
+            try await queue.execute(files: pending.map { files[$0] }, folder: folder, session: session) {
+                [weak self] offset, state in
+                let index = pending[offset]
                 guard let self, self.queue.sessionID == session, self.states.indices.contains(index) else { return }
+                if case .failed = state { self.pause = .file(uploading: self.states[index] == .uploading) }
                 self.states[index] = state
                 self.summary?.record(state)
                 if state == .added { self.addedCount += 1 }
-                if case .failed(let reason) = state {
-                    let relative = found[index].pathComponents.dropFirst(folder.url.pathComponents.count)
-                    self.failures[relative.joined(separator: "/")] = reason
-                }
-                if state != .unpacking && state != .uploading { self.report() }
+                if state != .unpacking && state != .uploading { self.report(folder) }
             }
         } catch is CancellationError {
-            if summary == nil && queue.sessionID == session { summary = UploadSummary(found: 0) }
+            if queue.sessionID == session { pause = .interrupted }
         } catch {
             if queue.sessionID == session { message = "Не удалось получить доступ к файлу." }
         }
     }
 
-    private func report() {
-        guard let summary else { return }
-        background?.report(UploadCheckpoint(summary: summary, failures: failures), userID: userID)
+    private func report(_ folder: UploadFolder) {
+        let paths = files.map { $0.pathComponents.dropFirst(folder.url.pathComponents.count).joined(separator: "/") }
+        let saved = states.map { state in
+            state == .uploading || state == .unpacking ? UploadFileState.waiting : state
+        }
+        let checkpoint = UploadCheckpoint(
+            root: folder.url.standardizedFileURL.path, paths: paths, states: saved,
+            pause: pause ?? .interrupted, summary: summary ?? UploadSummary(found: 0)
+        )
+        background?.report(checkpoint, userID: userID)
     }
 
     #if DEBUG
-    func configurePreview(busy: Bool, message: String?) {
+    func configurePreview(busy: Bool, message: String?, pause: UploadPause?) {
+        self.pause = pause
+        files = [URL(filePath: "Обратный билет.epub")]
+        states = pause == .skipped ? [.skipped] : [.failed("Файл повреждён или не поддерживается.")]
         self.busy = busy
         self.message = message
         folder = UploadFolder(url: URL.documentsDirectory.appending(path: "Книги"), location: "iCloud Drive")
