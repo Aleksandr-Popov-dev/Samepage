@@ -3,6 +3,7 @@ import SwiftUI
 struct FocusedField<Content: View>: View {
     let icon: String
     let fill: Color
+    var capsule = false
     let content: Content
     @FocusState private var focused: Bool
 
@@ -13,9 +14,9 @@ struct FocusedField<Content: View>: View {
                 .accessibilityHidden(true)
             content.focused($focused).font(.system(size: 16)).foregroundStyle(Theme.text)
         }
-        .padding(.horizontal, 15).frame(minHeight: 50)
+        .padding(.horizontal, capsule ? 18 : 15).frame(minHeight: 50)
         .background(focused ? Color(red: 48/255, green: 36/255, blue: 30/255) : fill,
-                    in: RoundedRectangle(cornerRadius: 15))
+                    in: capsule ? AnyShape(Capsule()) : AnyShape(RoundedRectangle(cornerRadius: 15)))
     }
 }
 

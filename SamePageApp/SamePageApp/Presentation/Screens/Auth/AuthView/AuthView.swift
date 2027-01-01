@@ -57,17 +57,17 @@ struct AuthView: View {
             )
             .textContentType(viewModel.isRegistering ? .emailAddress : .username)
             .keyboardType(viewModel.isRegistering ? .emailAddress : .asciiCapable)
-            .textFieldStyle(InputFieldStyle(icon: "v2Mail"))
+            .textFieldStyle(InputFieldStyle(icon: "v2Mail", capsule: true))
 
             if viewModel.isRegistering {
                 TextField("Username", text: Binding(get: { viewModel.username }, set: viewModel.setUsername))
                     .textContentType(.username)
-                    .textFieldStyle(InputFieldStyle(icon: "v2At"))
+                    .textFieldStyle(InputFieldStyle(icon: "v2At", capsule: true))
             }
 
             SecureField("Пароль", text: Binding(get: { viewModel.password }, set: viewModel.setPassword))
                 .textContentType(viewModel.isRegistering ? .newPassword : .password)
-                .textFieldStyle(InputFieldStyle(icon: "v2Lock"))
+                .textFieldStyle(InputFieldStyle(icon: "v2Lock", capsule: true))
                 .onSubmit { Task { await viewModel.submit() } }
         }
         .keyboardType(.asciiCapable)
