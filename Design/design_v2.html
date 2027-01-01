@@ -151,11 +151,12 @@ p { line-height: 1.44 }
 .field input::placeholder { color: #97969b }
 .field .ico { width: 19px }
 .centered { height: calc(100% - var(--bottom)); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 26px; text-align: center }
-.hero { width: 284px; margin: -20px 0 25px }
+.emptyBook { width: 68px; height: 68px; margin-bottom: 22px; color: var(--orange); stroke-width: 1.5 }
 .centered h1 { font-size: 30px; margin: 0 0 12px; letter-spacing: -.88px }
 .centered p { font-size: 16px; line-height: 1.42; max-width: 306px; color: #b0aead; text-wrap: balance }
 .centered .primary { margin-top: 29px; min-width: 228px; padding: 0 27px; box-shadow: 0 6px 32px #ff701117 }
 .centered .link { margin-top: 12px }
+.centered .fileError { margin-top: 18px; color: var(--red); font-size: 15px; overflow-wrap: anywhere }
 .reader { display: flex; height: 100%; flex-direction: column; padding: 12px 24px 20px }
 .page { position: relative; overflow: hidden; flex: 1; font: 18px/1.44 Georgia, "Times New Roman", serif; letter-spacing: 0; color: #e6e1d9; max-width: 620px; width: 100%; margin: auto }
 .page h1 { font: bold 28px/1.2 Georgia, serif; margin: 22px 0 32px; text-align: center; letter-spacing: -.6px }
@@ -221,6 +222,7 @@ p { line-height: 1.44 }
 .auth { width: 100%; max-width: 430px; margin: auto; padding: 0 28px var(--bottom); height: 100%; display: flex; flex-direction: column; justify-content: center; gap: 15px }
 .auth .logo { height: 57px; width: 57px; margin-bottom: 6px }
 .auth h1 { margin-bottom: 13px }
+.auth .field { border-radius: 999px; padding-inline: 18px }
 .auth .primary { margin-top: 5px }
 .auth .message { padding: 0 }
 .auth .link { align-self: center; font-size: 14px; gap: 5px }
@@ -266,14 +268,31 @@ p { line-height: 1.44 }
 .progress { height: 4px; background: #ffffff19; border-radius: 10px; overflow: hidden }
 .progress span { display: block; height: 100%; background: var(--orange); border-radius: inherit }
 .profile { position: relative; margin: 32px 0 40px; gap: 16px; padding-right: 50px }
-.profile .avatar, .editPhoto .avatar { width: 74px; height: 74px }
+.profile .avatar { width: 74px; height: 74px }
 .profile h2 { font-size: 21px; overflow-wrap: anywhere }
 .handle { color: var(--peach); font-size: 15px; margin-top: 5px; overflow-wrap: anywhere }
 .portrait { border-radius: 50% }
 .profile .iconBtn { position: absolute; bottom: 0; right: 0 }
 .profile .iconBtn .ico { width: 18px; height: 18px }
-.editPhoto { margin-bottom: 20px; gap: 6px }
-.editor .field { margin-top: 10px }
+:is(#overlay,.dismissedPanel):has(.editor, .bulk) {
+    background: #080604a6; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+}
+.editor, .bulk {
+    width: 100%; height: 100%; padding: calc(var(--top) + 10px) 28px 40px;
+    display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: none;
+    pointer-events: none;
+}
+.editor > *, .bulk > * { pointer-events: auto }
+.editor > .iconBtn, .bulk > .iconBtn { align-self: flex-end; margin-right: -6px }
+.editorBody, .bulkBody { width: 100%; max-width: 360px; margin: auto; padding: 20px 0 54px }
+.editor h2, .bulk h2 { font-size: 26px; letter-spacing: -.8px; text-align: center; margin-bottom: 26px }
+.editPhoto { gap: 6px; margin-bottom: 22px }
+.editPhoto .avatar { width: 92px; height: 92px }
+.editPhoto .link { min-height: 44px; color: var(--peach) }
+.editPhoto .ico { width: 18px; height: 18px }
+.editor .field { border-radius: 999px; padding-inline: 18px; background: #ffffff14; box-shadow: inset 0 0 0 1px #ffffff1a }
+.editor .field:focus-within { box-shadow: inset 0 0 0 1px var(--orange) }
+.editor .primary { margin-top: 16px; height: 48px; font-size: 16px }
 .publicProfile { margin-bottom: 22px; padding-right: 0 }
 .profileActions { margin-bottom: 36px }
 .profileActions button { min-height: 50px; font-size: 17px; font-weight: 720; gap: 10px }
@@ -360,15 +379,23 @@ p { line-height: 1.44 }
 .bookDetails header { text-align: center; margin: 56px 0 42px }
 .bookDetails h1 { font-size: 37px; overflow-wrap: anywhere }
 .bookDetails header p { margin-top: 12px; font-size: 21px; font-weight: 500; color: #ffffffda }
-.bookProgress { margin: 0 6px 38px; font-size: 15px; font-weight: 560 }
+.bookProgress { margin: 0 6px 26px; font-size: 15px; font-weight: 560 }
 .bookProgress strong { font-size: 18px; font-variant-numeric: tabular-nums }
 .bookProgress .progress { height: 7px; background: #ffffff32 }
 .bookProgress.done strong { color: var(--green) }
 .bookProgress.done .progress span { background: var(--green) }
-.bookDetails .stack button { min-height: 54px; font-size: 17px; gap: 10px }
-.bookDetails .secondary { background: #ffffff20 }
-.bookDetails .secondary:hover { background: #ffffff30 }
-.bookDetails .danger { margin-top: 8px }
+.bookDescription { margin: 0 6px 24px }
+.bookDescription h2 { font-size: 18px; letter-spacing: -.35px; margin-bottom: 8px }
+.bookDescription p { font-size: 15px; line-height: 1.48; color: #ffffffe0; text-wrap: pretty }
+.bookTools { margin: 0 6px; gap: 9px }
+.bookTools button { min-height: 44px; padding: 0 10px; font-size: 15px; gap: 7px }
+.bookTools .primary { flex: 1 }
+.bookTools .secondary, .bookTools .iconBtn { background: #ffffff20 }
+.bookTools .secondary:hover, .bookTools .iconBtn:hover { background: #ffffff30 }
+.bookTools .iconBtn { width: 44px }
+.bookTools .ico { width: 19px; height: 19px; flex: none }
+.bookTools .secondary { flex: 1.25; white-space: nowrap; font-size: 14px }
+.bookTools .secondary:disabled { opacity: 1; color: var(--peach) }
 .tile { text-align: left; height: 74px; padding: 0 12px 0 0; width: 100%; gap: 12px; border-radius: 100px }
 .tile .cover { flex: none; height: 100%; width: auto; aspect-ratio: 1; border-radius: 50%; object-fit: cover; object-position: center 25% }
 .tile h3, .tile .muted { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
@@ -377,18 +404,41 @@ p { line-height: 1.44 }
 .ring span { display: grid; place-items: center; width: 100%; height: 100%; background: var(--panel); border-radius: 50%; font-size: 12px; font-weight: 620 }
 .completed { background: var(--green); color: var(--green) }
 .small .ico { width: 18px }
-.folderRow { background: #ffffff09; border-radius: 18px; gap: 15px; padding: 16px; margin: 12px 0 18px }
-.folderRow .ico { color: var(--orange); width: 27px; height: 27px }
-.folderRow h3 { margin-top: 3px }
-.bulk .card { margin-top: 14px }
-.bulk .files { max-height: 315px; overflow-y: auto; scrollbar-width: thin }
-.bulk .summary { max-height: 325px; overflow-y: auto; scrollbar-width: thin }
-.files { margin-top: 12px }
-.file { padding: 12px 0 }
-.file .tiny { margin-top: 3px }
-.done { color: var(--green) }
-.summary { font-variant-numeric: tabular-nums; gap: 9px }
-.summary h3 { margin-bottom: 4px }
+.bulkBody { text-align: center }
+.bulkSuccess { margin: auto; text-align: center; padding-bottom: var(--top) }
+.bulkSuccess .ico {
+    display: block; width: 76px; height: 76px; margin: 0 auto 18px;
+    color: var(--green); stroke-width: 1.5; animation: checkIn .38s cubic-bezier(.2,.8,.3,1.35);
+}
+.bulkSuccess path { stroke-dasharray: 16; animation: drawCheck .32s ease-out .18s backwards }
+.bulkSuccess p { font-size: 19px; font-weight: 600 }
+@keyframes checkIn { from { opacity: 0; transform: scale(.65) } }
+@keyframes drawCheck { from { stroke-dashoffset: 16 } to { stroke-dashoffset: 0 } }
+.folderRow {
+    width: 100%; text-align: left; padding: 16px 18px; gap: 14px; border-radius: 22px;
+    background: #ffffff10; box-shadow: inset 0 0 0 1px #ffffff18;
+}
+.folderRow:disabled { opacity: 1 }
+.folderRow:enabled:hover { background: #ffffff1a }
+.folderRow .ico:first-child { color: var(--peach); width: 30px; height: 30px }
+.folderRow strong { display: block; font-size: 17px; margin-top: 2px; overflow-wrap: anywhere }
+.folderRow .tiny { color: #ffffffad }
+.folderRow .chevron { width: 17px; color: #ffffff9e }
+.bulk .primary { height: 48px; margin-top: 20px; font-size: 16px }
+.bulk .link { min-height: 44px; margin-top: 6px; color: var(--peach) }
+.batchStatus { margin-top: 22px; color: var(--red); font-size: 17px; font-weight: 580; overflow-wrap: anywhere }
+.batchStatus p { font-size: 15px; font-weight: 400; margin-top: 5px }
+.transfer { margin-top: 24px }
+.transfer .row { font-size: 15px; gap: 9px }
+.transfer .ico { width: 18px; color: var(--peach); animation: lift 1.4s ease-in-out infinite }
+.transfer .track { margin: 16px 0 8px; height: 5px; background: #ffffff20; border-radius: 10px; overflow: hidden }
+.track span {
+    display: block; height: 100%; border-radius: inherit; transform-origin: left;
+    background: linear-gradient(90deg, var(--orange), #ffc486);
+    transform: scaleX(var(--from)); animation: advance var(--duration) linear forwards;
+}
+@keyframes lift { 50% { transform: translateY(-4px) } }
+@keyframes advance { to { transform: scaleX(var(--to)) } }
 .dismissedPanel { pointer-events: none }
 #overlay, .dismissedPanel { position: absolute; inset: 0; background: #0009; display: flex; flex-direction: column; justify-content: end; align-items: center; z-index: 4 }
 .sheet { background: #1b1b1d; border-radius: 32px 32px 0 0; padding: 10px 22px 41px; width: 100%; max-height: 83%; overflow: auto; scrollbar-width: none }
@@ -466,6 +516,7 @@ p { line-height: 1.44 }
 const $ = selector => document.querySelector(selector);
 const frame = $('#frame'), view = $('#view'), overlay = $('#overlay'), tabs = $('#tabs');
 const icons = {
+    more: '<g fill="currentColor" stroke="none"><circle cx="4" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="20" cy="12" r="2"/></g>',
     moon: '<path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"/>',
     catalog: '<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
     spark: '<path d="M10 4Q10.9 12 18 13Q11 14 10 22Q9 14 2 13Q9 12 10 4Z" fill="currentColor"/><path d="M19 2v6m-3-3h6"/>',
@@ -515,66 +566,12 @@ const offline = 'Нет подключения к интернету.';
 const unavailable = 'Сервер недоступен, попробуйте позже.';
 const malformed = 'Не удалось обработать ответ сервера.';
 
-// Иллюстрация на экране выбора книги
-function landscape() {
-    const stars = [[30,95,2],[50,70,4],[84,44,2],[66,108,2],[112,22,4],[128,44,1],[147,14,1],[184,26,2],[217,46,5],[239,78,2],[267,55,1],[283,101,4],[260,122,1],[203,65,1],[98,77,2],[71,57,1],[33,137,1],[248,36,1],[164,36,1],[275,148,1]];
-    const trees = [[47,137,24],[56,140,38],[69,145,67],[81,148,37],[89,147,51],[99,149,32],[106,150,22],[113,151,35],[121,152,22],[128,150,19],[186,148,17],[193,148,28],[201,146,23],[210,147,37],[220,147,57],[228,141,34],[238,140,68],[248,141,47],[257,138,27]];
-    const leaves = Array.from({length: 8}, (_, i) =>
-        `<path d="M${31+i*3} ${165-i*4} Q103 ${151-i*3} 153 189" fill="none" stroke="${i%2 ? '#f18735' : '#813b15'}" stroke-width=".85"/>`).join('');
-    return `<svg class="hero" aria-hidden="true" viewBox="0 0 306 218">
-        <defs>
-            <linearGradient id="sun" x2="0" y2="1">
-                <stop stop-color="#ffdf91"/><stop offset=".45" stop-color="#ffa136"/><stop offset="1" stop-color="#ff5611"/>
-            </linearGradient>
-            <linearGradient id="paper" x2=".95" y2=".23">
-                <stop stop-color="#ff9e43"/><stop offset=".28" stop-color="#ffe2a6"/><stop offset=".66" stop-color="#ffc16c"/><stop offset="1" stop-color="#b5480a"/>
-            </linearGradient>
-            <linearGradient id="leaf" x2="1" y2="0">
-                <stop stop-color="#e76115"/><stop offset=".46" stop-color="#ff993d"/><stop offset="1" stop-color="#60220c"/>
-            </linearGradient>
-            <radialGradient id="aura">
-                <stop stop-color="#ff6010" stop-opacity=".48"/><stop offset=".61" stop-color="#ed5806" stop-opacity=".14"/><stop offset="1" stop-color="#ff6317" stop-opacity="0"/>
-            </radialGradient>
-            <path id="pine" d="M0 0 -3 13 -1 12 -6 22 -3 21 -9 33 -4 30 -11 43 -5 40 -13 54 -6 50 -15 64 -7 60 -17 74 -8 70 -19 84 -9 81 -19 93 -2 89 -2 101 2 101 2 91 19 96 10 82 20 85 8 69 16 73 6 57 14 61 5 47 12 51 4 36 10 41 3 26 7 28 2 16 4 18Z"/>
-            <g id="half">
-                <path d="M153 192Q104 176 25 180L44 148 140 166Z" fill="#341604" stroke="#ff7825" stroke-width="2.7"/>
-                <path d="M153 192Q94 168 30 175L51 134Q120 139 153 171Z" fill="url(#leaf)"/>
-                ${leaves}
-                <path d="M153 187Q113 149 37 157L57 125Q123 131 153 166Z" fill="url(#paper)" stroke="#ffac59"/>
-                <path d="M153 187Q117 143 47 145L67 116Q120 124 153 166Z" fill="url(#paper)" stroke="#ffe0a2" stroke-width=".7"/>
-                <path d="M153 187Q124 143 63 134L81 109Q131 127 153 164Z" fill="url(#paper)"/>
-            </g>
-        </defs>
-        <ellipse cx="153" cy="106" rx="151" ry="104" fill="url(#aura)"/>
-        <g fill="#ffb356">${stars.map(([x,y,r]) => `<path transform="translate(${x} ${y}) scale(${r})" d="M0-1.6Q.1 0 1.2 0 .1.15 0 1.6-.15.1-1.2 0-.1-.1 0-1.6Z"/>`).join('')}</g>
-        <g fill="none" stroke="#ee7b28" stroke-width=".65">
-            <path d="M43 118Q54 59 118 36M186 39Q229 53 256 106" opacity=".53"/>
-            <path d="M98 116a59 59 0 1 1 110 0" opacity=".33"/>
-        </g>
-        <circle cx="153" cy="97" r="51" fill="url(#sun)"/>
-        <path d="M81 118 125 86 136 96 146 91 164 106 192 82 235 123 166 171Z" fill="#db5716"/>
-        <path d="m99 118 27-32-3 10 5 1-12 16 30-22-9 12 15 10-28 15Zm66-11 27-25-3 9 10 7-5-2-2 7-7-10Z" fill="#ff9131"/>
-        <path d="M56 126 86 92 116 111 126 106 166 134 196 111 210 104 233 84 247 131 157 177Z" fill="#9d3309"/>
-        <path d="M55 121Q89 104 120 124T191 125Q228 98 257 120L155 184Z" fill="#4a1909"/>
-        <path d="M149 123q39 4 12 9t-6 7q31 3 8 10l-8 22-20-20q-9-10 15-14t-1-6q36-5 0-8" fill="#ff971f"/>
-        <g fill="#180c08">${trees.map(([x,y,h]) => `<use href="#pine" transform="translate(${x} ${y-h}) scale(${h/100})"/>`).join('')}</g>
-        <g fill="#411607">
-            <path d="M124 66q8-1 12 3 3-7 11-8-7 4-10 12-6-5-13-7M155 81q6 0 9 2 1-4 7-6-5 5-6 9-5-4-10-5"/>
-            <path d="M168 56q5 0 7 2l6-5-6 8Z"/>
-        </g>
-        <path d="M139 186q14 15 28 0" stroke="#ff7b20" fill="#291000" stroke-width="4"/>
-        <use href="#half"/><use href="#half" transform="translate(306) scale(-1 1)"/>
-        <path d="M204 159q7-4 16-5l11 48-12-5-7 10Z" fill="#ff6916"/>
-        <path d="M204 159q8-4 16-5l5 22-18 2Z" fill="#d34208"/>
-    </svg>`;
-}
-
 // Состояния панели. Вложенные списки позволяют открыть отдельные варианты ошибок.
 const groups = [
     ['book','Книга', {
         empty:'Книги нет', loading:'Загрузка книги', reading:'Чтение', bar:'Панель вкладок', first:'Первая страница', last:'Последняя страница',
         'Синхронизация': { download:'Скачивание', downloaded:'Книга загружена', failed:'Не удалось скачать', restored:'Из библиотеки', synced:'Прогресс сверен', unsynced:'Ошибка сверки' },
-        'Ошибки файла': { format:'Не EPUB', access:'Нет доступа', broken:'Повреждённый архив', huge:'Слишком большой', invalid:'Структура EPUB', drm:'Защита DRM', blank:'Нет текста', back:'С открытой книгой' }
+        'Ошибки файла': { format:'Неизвестный формат', access:'Нет доступа', broken:'Повреждённый архив', huge:'Слишком большой', invalid:'Структура EPUB', drm:'Защита DRM', blank:'Нет текста', back:'С открытой книгой' }
     }],
     ['catalog','Каталог', {catalog:'Обзор', askAI:'Поиск с ИИ', aiResults:'Подборка ИИ'}],
     ['users','Друзья', {
@@ -594,7 +591,7 @@ const groups = [
     }],
     ['upload','Загрузка книг', {
         upload:'Загрузка книги', added:'Добавлена', duplicate:'Уже в библиотеке', uploadError:'Ошибка загрузки',
-        'Из папки': { bulk:'Выгрузка из папки', folder:'Выбор папки', batch:'Очередь файлов', batchErrors:'Ошибки файлов', complete:'Завершено', stopped:'Отменено', interrupted:'Прервано системой', noBooks:'Книги не найдены' }
+        'Из папки': { bulk:'Выгрузка из папки', folder:'Выбор папки', batch:'Выгрузка книг', batchErrors:'Ошибка файла', complete:'Завершено', stopped:'Отменено', interrupted:'Прервано системой', noBooks:'Книги не найдены' }
     }],
     ['login','Вход и регистрация', {
         login:'Вход', register:'Регистрация', checking:'Проверка входа', signing:'Загрузка', expired:'Сессия истекла',
@@ -654,6 +651,19 @@ const books = [
     ['Лето в декабре','Евгений Белый',0], ['Жёлтый трамвай','Анна Левина',24], ['Без названия','',0],
     ['За горизонтом','Леонид Рощин',0], ['Обратный билет','Вера Ланская',0], ['Война и мир','Лев Толстой',0]
 ];
+const descriptions = [
+    'Письмо без обратного адреса приводит героя в рыбацкий посёлок на краю бухты. На конверте нарисован маяк. Лодочник согласен отвезти его туда, но только до наступления темноты.',
+    'В доме у моря Лида находит тетрадь с записями о приливах. Раз в год, в один и тот же день, вместо цифр дед записывал имя незнакомой женщины.',
+    'Звукорежиссёр отправляется на северные острова записать тишину. На каждой плёнке сквозь шелест травы проступает одна и та же мелодия.',
+    'По утрам жители города добираются на работу по подвесным мостам. Когда вода впервые за полвека отступает, под мостами обнаруживаются улицы старого города.',
+    'После долгой зимовки на полярной станции двое метеорологов ждут последний рейс. За день до вылета ветер приносит сигнал с давно закрытой базы.',
+    'В декабре брат и сестра возвращаются на дачу, чтобы подготовить дом к продаже. За обоями детской они находят карту сокровищ, которую сами нарисовали двадцать лет назад.',
+    'Каждый вечер жёлтый трамвай проходит мимо окон Ани. Однажды она садится в него и узнаёт за окном город со старых фотографий отца.',
+    '',
+    'Молодая картографка плывёт вдоль побережья, сверяя старые карты с меняющейся береговой линией. В последней точке маршрута её ждёт остров, которого нет ни на одной карте.',
+    'В кармане старого пальто Полина находит билет на завтрашний поезд. Пункт назначения — маленькая станция, где тридцать лет назад в последний раз видели её мать.',
+    'Жизнь Ростовых, Болконских и Безуховых меняется с приходом войны. На балах и полях сражений Пьер, Андрей и Наташа ищут своё место в мире, который уже не будет прежним.'
+];
 const people = [
     ['Алиса Белова','alisa_b',10,37],
     ['Илья Ковалёв','ilya_k',1,74],
@@ -685,7 +695,7 @@ function avatar(id) {
         </g></svg></span>`;
 }
 const errors = {
-    format:'Неподдерживаемый формат файла. Выберите книгу в формате EPUB.',
+    format:'Не удалось распознать формат книги.',
     access:'Не удалось получить доступ к файлу.',
     broken:'Файл книги повреждён и не может быть распакован.',
     huge:'Файл книги слишком большой.',
@@ -1039,17 +1049,18 @@ function fitReader() {
 }
 function reader(id) {
     const status = sync[id] || '';
-    if (id === 'empty' || id === 'failed') {
-        return `<div class="centered">${landscape()}<h1>Откройте книгу</h1>
-            <p>Выберите файл в формате EPUB в приложении „Файлы“, чтобы начать чтение.</p>
-            ${btn('open',icon('folder')+'Выбрать книгу','primary large')}</div><div class="sync">${status}</div>`;
+    const fileError = id === 'back' ? errors.broken : errors[id];
+    if (id === 'empty' || id === 'failed' || fileError) {
+        const error = fileError && (demo.openError || fileError);
+        return `<div class="centered">${icon('book','emptyBook')}<h1>Откройте книгу</h1>
+            <p>Выберите книгу в приложении «Файлы», чтобы начать чтение.</p>
+            ${error ? '<p class="fileError" role="alert">'+esc(error)+'</p>' : ''}
+            ${btn('open',icon('folder')+(error ? 'Выбрать другой файл' : 'Выбрать книгу'),'primary large')}
+            ${id === 'back' ? btn('return','Вернуться к книге') : ''}
+        </div><div class="sync">${status}</div>`;
     }
     if (id === 'loading' || id === 'download') {
         return `<div class="centered">${wait('Загрузка книги…')}</div><div class="sync">${status}</div>`;
-    }
-    if (errors[id] || id === 'back') {
-        return `<div class="centered">${symbol('alert')}<p>${errors[id] || errors.broken}</p>
-            ${btn('open','Выбрать другую книгу','primary large')}${id === 'back' ? btn('return','Вернуться к книге') : ''}</div>`;
     }
     const headings = demo.page === 0 ? `<h1>${readingWords(books[demo.local][0])}</h1><h2>${readingWords('Глава')} 1</h2>` : '';
     const compact = id === 'bar';
@@ -1272,7 +1283,7 @@ function bookDetails() {
     const [title, author] = books[demo.book];
     const other = demo.details === 'otherBook';
     const percent = other ? [people[demo.friend][3],100,0][demo.friendSection] : demo.progress[demo.book];
-    const later = btn(other ? 'saveLater' : 'move:2',icon('later')+'В отложенное','secondary');
+    const description = descriptions[demo.book];
     return `<img class="bookBackdrop" src="${covers[demo.book]}" alt="">
         <article class="bookDetails">
             <div class="row between">
@@ -1284,16 +1295,15 @@ function bookDetails() {
                 <div class="row between">Прогресс чтения<strong>${percent}%</strong></div>
                 ${progress(percent)}
             </div>
-            <div class="stack">
+            ${description ? `<section class="bookDescription"><h2>Описание</h2><p>${esc(description)}</p></section>` : ''}
+            <div class="row bookTools" role="group" aria-label="Действия с книгой">
                 ${btn('read',icon('book')+'Читать','primary')}
                 ${demo.details === 'catalog' ?
                     (saved(demo.book) ? btn('saved',icon('check')+'В библиотеке','secondary','disabled') :
                         btn('saveCatalog:'+demo.book,icon('bookmark')+'В отложенное','secondary')) :
-                    other ? later :
-                    btn('share',icon('send')+'Порекомендовать','secondary') +
-                    (demo.section === 1 ? '' : btn('move:1',icon('success')+'Прочитано','secondary')) +
-                    (demo.section === 2 ? '' : later) +
-                    btn('removeBook',icon('trash')+'Удалить','danger')}
+                    other ? btn('saveLater',icon('later')+'В отложенное','secondary') :
+                    circle('share','send','Порекомендовать') +
+                    circle('bookOptions','more','Ещё действия')}
             </div>
         </article>`;
 }
@@ -1318,32 +1328,97 @@ function library(id) {
     if (id === 'uploadError') html += message(errors.broken,true);
     return html;
 }
-const fileNames = ['Атлас','Башня','Весна','Ветер с севера','Вокзал','Волны','Город','Долина','Дом','Залив','Карта','Лес','Маяк','Мост','Небо','Океан','Остров','Письма','Сад','Часы'];
-const reasons = ['нет доступа к файлу','файл повреждён или не поддерживается','книга больше 20 МБ','сеть или сервер'];
-const folders = ['Мои книги','Новая папка'];
+const folders = [
+    { name:'Мои книги', items:[0,8,1,9,10] },
+    { name:'Новая папка', items:[] },
+    { name:'Из облака', items:[8,9,10], unavailable:9 }
+];
+const fileDuration = 1500;
+let uploadTimer, successTimer;
+function uploadStep() {
+    const folder = folders[demo.folder];
+    const book = demo.queue[demo.cursor];
+    if (book === folder.unavailable && !demo.retried) {
+        demo.batch = 'batchErrors';
+    } else {
+        if (!saved(book)) moveBook(book,2);
+        demo.cursor++;
+        demo.batch = demo.cursor === demo.queue.length ? 'complete' : 'batch';
+    }
+    if (demo.batch === 'batch') scheduleUpload();
+    if (demo.batch === 'complete' && !demo.skipped && dialog !== 'batch') demo.batch = 'bulk';
+    if (!dialog && tab === 2 && demo.screens[tab] === 'profile' && !demo.details && demo.batch !== 'batch') {
+        remember();
+        render();
+    }
+    if (dialog === 'batch') {
+        dialog = demo.batch;
+        if (dialog === 'batch') {
+            $('.transfer').outerHTML = transfer();
+        } else {
+            render();
+        }
+    }
+}
+function scheduleUpload() {
+    clearTimeout(uploadTimer);
+    demo.started = performance.now();
+    uploadTimer = setTimeout(uploadStep,fileDuration);
+}
+function transfer() {
+    const items = demo.queue;
+    const elapsed = Math.min(fileDuration,performance.now()-demo.started);
+    const from = (demo.cursor + elapsed/fileDuration) / items.length;
+    return `<div class="transfer">
+        <div class="row">${icon('upload')}Выгружаем книги…</div>
+        <div class="track" role="progressbar" aria-label="Выгрузка книг" aria-valuenow="${Math.round(from*100)}">
+            <span style="--from:${from};--to:${(demo.cursor+1)/items.length};--duration:${fileDuration-elapsed}ms"></span>
+        </div>
+        <p class="tiny muted">${esc(books[items[demo.cursor]][0])}.epub</p>
+    </div>`;
+}
 function batch(id) {
+    const folder = folders[demo.folder];
     const running = id === 'batch';
-    let html = `<section class="bulk"><div class="row folderRow">${icon('folder')}
-        <div><p class="tiny muted">iCloud Drive</p><h3>${folders[demo.folder]}</h3></div></div>`;
-    if (!running) html += '<div class="row">'+btn('run','Выгрузить','primary grow')+btn('folder','Сменить папку','secondary grow')+'</div>';
-    if (id === 'noBooks') html += '<div class="empty">Книги не найдены</div>';
-    if (running) {
-        const labels = ['Добавлена','Уже в библиотеке','Ошибка','Добавлена','Добавлена','Отправляется','Распаковывается'];
-        html += `<div class="card"><div class="row between"><h3>Обработано 5 из 20</h3>${btn('stop','Отменить')}</div>
-            ${progress(25)}<div class="files">${fileNames.map((name,i) =>
-                `<div class="file">${name}.epub<div class="tiny ${i === 2 ? 'error' : labels[i] === 'Добавлена' ? 'done' : 'muted'}">
-                ${labels[i] || 'Ожидает'}${i === 2 ? ' · '+reasons[1] : ''}</div></div>`).join('')}</div></div>`;
+    const choose = btn('folder',icon('folder')+
+        `<span class="grow"><span class="tiny">iCloud Drive</span><strong>${folder.name}</strong></span>`+
+        (running ? '' : icon('next','chevron')), 'row folderRow',
+        running ? 'disabled' : 'aria-label="Сменить папку, выбрана '+folder.name+'"');
+    const primary = (cmd,label) => btn(cmd,label,'primary wide');
+    const status = (text,hint='') => `<div class="batchStatus" role="status">${text}${hint ? '<p>'+hint+'</p>' : ''}</div>`;
+    let body;
+    switch (id) {
+        case 'batch':
+            body = transfer()+btn('stop','Остановить');
+            break;
+        case 'batchErrors':
+            body = status('Не удалось открыть файл', '«'+esc(books[folder.items[demo.cursor]][0])+'.epub» недоступен. Проверьте подключение к iCloud.')+
+                primary('retryFile','Повторить попытку')+btn('skipFile','Продолжить без этого файла');
+            break;
+        case 'noBooks':
+            body = status('В папке нет книг EPUB','Нажмите на папку, чтобы выбрать другую.');
+            break;
+        case 'stopped':
+        case 'interrupted':
+            body = status(id === 'stopped' ? 'Выгрузка остановлена' : 'Система прервала выгрузку')+
+                primary('resumeBatch','Продолжить выгрузку');
+            break;
+        case 'complete':
+            if (!demo.skipped) {
+                return `<section class="bulk"><div class="bulkSuccess" role="status">
+                    ${icon('success')}<p>Все книги выгружены</p>
+                </div></section>`;
+            }
+            body = status('Выгрузка завершена','Пропущен файл «'+esc(books[folder.unavailable][0])+'.epub».')+
+                primary('retrySkipped','Выгрузить пропущенный файл')+btn('finishBatch','Готово');
+            break;
+        default:
+            body = primary('run','Выгрузить');
     }
-    const totals = { complete:[16,4,0,0], stopped:[3,1,1,15], interrupted:[9,2,1,8], batchErrors:[13,3,4,0] }[id];
-    if (totals) {
-        const counts = [20,...totals];
-        html += `<div class="card stack summary"><h3>Итог</h3>
-            ${['Найдено','Добавлено','Уже было','С ошибкой','Не обработано'].map((label,i)=>
-                `<div class="row between"><span class="muted">${label}</span><b>${counts[i]}</b></div>`).join('')}
-            ${reasons.slice(0,totals[2]).map((reason,i)=>
-                `<div class="file">${fileNames[i+2]}.epub<div class="error tiny">Ошибка · ${reason}</div></div>`).join('')}</div>`;
-    }
-    return html + '</section>';
+    return `<section class="bulk" role="dialog" aria-modal="true" aria-label="Выгрузка из папки">
+        ${circle('close','close','Закрыть')}
+        <div class="bulkBody"><h2>Выгрузка из папки</h2>${choose}${body}</div>
+    </section>`;
 }
 function profile(id) {
     const header = `<div class="row between"><h1>Профиль</h1>${circle('logout','exit','Выйти')}</div>` +
@@ -1379,7 +1454,8 @@ function modal(id) {
         case 'files':
         case 'pickFile':
             return sheet('Выбрать файл', [0,1,9].map(i=>action('file:'+i,'file',books[i][0]+'.epub')).join('')+
-                action('badFile','file','Архив.epub'));
+                action('badFile','file','Архив.epub')+
+                (demo.fileMode === 'read' ? action('badFile:zip','file','Сборник.zip') : ''));
         case 'bulk':
         case 'batch':
         case 'noBooks':
@@ -1387,17 +1463,29 @@ function modal(id) {
         case 'interrupted':
         case 'stopped':
         case 'batchErrors':
-            return sheet('Выгрузка из папки',batch(id));
+            return batch(id);
         case 'folder':
-            return sheet('Сменить папку',folders.map((name,i)=>action('folderChoice:'+i,'folder',name)).join(''));
+            return sheet('Сменить папку',folders.map((folder,i)=>action('folderChoice:'+i,'folder',folder.name)).join(''));
         case 'removeFriend': return confirmation(true);
+        case 'bookOptions':
+            return sheet('Действия с книгой',
+                (demo.section === 1 ? '' : action('move:1','success','Прочитано')) +
+                (demo.section === 2 ? '' : action('move:2','later','В отложенное')) +
+                action('removeBook','trash','Удалить из библиотеки',true));
         case 'removeBook': return confirmation(false);
         case 'edit':
-            return sheet('Редактировать профиль',`<div class="editor">
-                <div class="stack center editPhoto">${avatar(demo.draft.avatar)}
-                ${btn('changeAvatar',icon('camera')+'Изменить фото')}</div>
-                ${field('fullName','Полное имя','user',demo.draft.name,'text','maxlength="100"')}</div>`+
-                btn('save','Сохранить','primary wide'));
+            return `<section class="editor" role="dialog" aria-modal="true" aria-labelledby="editTitle">
+                ${circle('close','close','Закрыть без сохранения')}
+                <div class="editorBody">
+                    <h2 id="editTitle">Редактировать профиль</h2>
+                    <div class="stack center editPhoto">
+                        ${avatar(demo.draft.avatar)}
+                        ${btn('changeAvatar',icon('camera')+'Изменить фото')}
+                    </div>
+                    ${field('fullName','Полное имя','user',demo.draft.name,'text','maxlength="100"')}
+                    ${btn('save','Сохранить','primary wide')}
+                </div>
+            </section>`;
         case 'avatar':
             return sheet('Сменить аватар','<div class="row between">'+[7,1,3,5].map(i=>btn('photo:'+i,avatar(i),'portrait',`aria-label="Аватар ${i}"`)).join('')+'</div>');
         case 'sent':
@@ -1433,13 +1521,14 @@ const tabIcons = ['book','users','user','catalog'];
 const dialogStates = ['bulk','batch','noBooks','complete','interrupted','stopped','batchErrors','removeFriend','pickBook','pickFile','pickFriend','sent','sendError','duplicateRec','edit','avatar','removeBook','folder'];
 let demo, tab, dialog;
 function select(id) {
+    clearTimeout(uploadTimer);
     const [group,sub] = paths.get(id);
     const auth = group === 'login';
     tab = group === 'catalog' ? 3 : group === 'book' ? 0 : ['users','send'].includes(group) && id !== 'pickFriend' ? 1 : 2;
     dialog = dialogStates.includes(id) ? id : '';
     demo = {
         light:false, brightness:100, catalogQuery:'', prompt:'', aiResults:id === 'aiResults', rails:[], aiScroll:0,
-        screens:['empty','friends','profile','catalog'], batch:sub === 'Из папки' && id !== 'folder' ? id : 'bulk', folder:id === 'noBooks' ? 1 : 0, scroll:[0,0,0,0], signed:!auth, auth:id,
+        screens:['empty','friends','profile','catalog'], batch:sub === 'Из папки' && id !== 'folder' ? id : 'bulk', folder:id === 'noBooks' ? 1 : id === 'batchErrors' ? 2 : 0, scroll:[0,0,0,0], signed:!auth, auth:id,
         register:['register','email','username','password','emailTaken','nameTaken'].includes(id),
         account: id === 'email' ? 'alex@' : authErrors[id] && id !== 'missing' || id === 'signing' ? 'alex@example.com' : '',
         nickname:id === 'username' ? 'Я' : authErrors[id] ? 'alex_v' : '',
@@ -1454,6 +1543,10 @@ function select(id) {
         name:people[7][0], handle:people[7][1], avatar:id === 'noAvatar' ? -1 : 7, book:id === 'otherBook' ? people[0][2] : 0, section:Math.max(0,shelfStates.indexOf(id)),
         shelves:[[0,1,2],[3,4],[5,6,7]], progress:books.map(b=>b[2]), fileMode:id === 'pickFile' ? 'send' : 'read'
     };
+    demo.queue = folders[demo.folder].items;
+    demo.cursor = id === 'batchErrors' ? 1 : 0;
+    if (id === 'batchErrors') moveBook(demo.queue[0],2);
+    if (id === 'batch') scheduleUpload();
     if (id === 'askAI' || id === 'aiResults') dialog = 'askAI';
     if (id === 'shelfEmpty') demo.shelves[0] = [];
     if (id === 'added') demo.shelves[2].unshift(9);
@@ -1512,7 +1605,11 @@ function render() {
     $('#screen').classList.toggle('reading', !!$('.reader'));
     if ($('.reader')) applyBrightness();
     $('#screen').classList.toggle('lightReading', demo.light && !!$('.reader'));
+    clearTimeout(successTimer);
     overlay.innerHTML = modal(dialog);
+    if (dialog === 'complete' && !demo.skipped) {
+        successTimer = setTimeout(() => interact('close'), 1400);
+    }
     overlay.hidden = !dialog;
     view.inert = tabs.inert = !!dialog;
     view.querySelectorAll('.rail').forEach((el,i)=>el.scrollLeft = demo.rails[i] || 0);
@@ -1624,6 +1721,7 @@ function reveal(element, from, duration = 280, delay = 0) {
 }
 function panelTransform(panel) {
     if (panel.matches('.sheet')) return 'translateY(100%)';
+    if (panel.matches('.editor, .bulk')) return 'scale(.97)';
     if (panel.matches('.confirm')) return 'scale(.9)';
     if (panel.matches('.coverViewer')) return 'scale(.94)';
     return 'translateY(24px)';
@@ -1739,6 +1837,7 @@ function interact(cmd, arg) {
             if (!saved(i)) moveBook(i,2);
             break;
         case 'close':
+            if (dialog === 'complete' && !demo.skipped) demo.batch = 'bulk';
             if (dialog === 'avatar') dialog = 'edit';
             else if (dialog === 'folder') dialog = demo.batch;
             else dialog = '';
@@ -1748,6 +1847,8 @@ function interact(cmd, arg) {
         case 'turn': turn(i); break;
         case 'theme': demo.light = !demo.light; break;
         case 'logout':
+            clearTimeout(uploadTimer);
+            demo.batch = 'bulk';
             demo.signed = demo.register = false;
             demo.account = demo.nickname = demo.secret = '';
             demo.auth = 'login';
@@ -1833,7 +1934,8 @@ function interact(cmd, arg) {
             break;
         case 'book': demo.book = i; demo.details = 'bookMenu'; break;
         case 'read': read(demo.book); break;
-        case 'removeBook': dialog = 'removeBook'; break;
+        case 'bookOptions':
+        case 'removeBook': dialog = cmd; break;
         case 'deleteBook':
         case 'move':
             moveBook(demo.book,cmd === 'move' ? i : -1);
@@ -1843,7 +1945,12 @@ function interact(cmd, arg) {
         case 'badFile':
             if (demo.fileMode === 'send') { demo.choice = null; dialog = 'sendError'; }
             if (demo.fileMode === 'upload') go('uploadError');
-            if (demo.fileMode === 'read') go(demo.local === null ? 'broken' : 'back');
+            if (demo.fileMode === 'read') {
+                demo.openError = arg === 'zip'
+                    ? 'Не удалось распаковать «Сборник.zip». Архив повреждён или защищён паролем.'
+                    : 'Не удалось распаковать «Архив.epub». Файл повреждён.';
+                go(demo.local === null ? 'broken' : 'back');
+            }
             break;
         case 'file':
             if (demo.fileMode === 'read') read(i);
@@ -1860,8 +1967,42 @@ function interact(cmd, arg) {
             demo.folder = i;
             dialog = demo.batch = 'bulk';
             break;
-        case 'run': dialog = demo.batch = demo.folder === 1 ? 'noBooks' : 'batch'; break;
-        case 'stop': dialog = demo.batch = 'stopped'; break;
+        case 'run':
+            demo.queue = folders[demo.folder].items;
+            demo.cursor = 0;
+            demo.skipped = demo.retried = false;
+            if (!folders[demo.folder].items.length) {
+                dialog = demo.batch = 'noBooks';
+                break;
+            }
+            dialog = demo.batch = 'batch';
+            scheduleUpload();
+            break;
+        case 'retryFile':
+        case 'retrySkipped':
+        case 'skipFile':
+        case 'resumeBatch':
+            if (cmd === 'retrySkipped') {
+                demo.queue = [folders[demo.folder].unavailable];
+                demo.cursor = 0;
+                demo.skipped = false;
+            }
+            if (cmd === 'retryFile' || cmd === 'retrySkipped') demo.retried = true;
+            if (cmd === 'skipFile') {
+                demo.skipped = true;
+                demo.cursor++;
+            }
+            dialog = demo.batch = 'batch';
+            scheduleUpload();
+            break;
+        case 'stop':
+            clearTimeout(uploadTimer);
+            dialog = demo.batch = 'stopped';
+            break;
+        case 'finishBatch':
+            demo.batch = 'bulk';
+            dialog = '';
+            break;
     }
     render();
     animateAction(cmd,i,before);
