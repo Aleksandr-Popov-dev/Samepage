@@ -16,6 +16,7 @@ class Book(Base):
         ForeignKey("book_contents.id", ondelete="RESTRICT"), index=True
     )
     translator: Mapped[str | None] = mapped_column(Text)
+    description: Mapped[str | None] = mapped_column(Text)
     publication_year: Mapped[int | None]
     cover: Mapped[BookCover | None] = relationship(lazy="joined", viewonly=True)
     catalog: Mapped[CatalogBook | None] = relationship(lazy="joined", viewonly=True)

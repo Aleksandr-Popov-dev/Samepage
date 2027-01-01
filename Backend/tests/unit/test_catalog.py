@@ -80,3 +80,15 @@ async def test_unavailable_catalog_book(tmp_path: Path) -> None:
             uuid4(), uuid4(), AddFromLibrary(status="reading")
         )
     repo.find_entry.assert_not_called()
+
+
+async def test_description_access() -> None:
+    from uuid import uuid4
+
+    from app.models import Book
+    from app.services.library import LibraryService
+
+    service = LibraryService(MagicMock())
+    book = Book(id=uuid4(), title="Книга", author="", language="ru", description="Текст")
+    assert (await service.summary(book)).description is None
+    assert (await service.summary(book, owns=True)).description == "Текст"

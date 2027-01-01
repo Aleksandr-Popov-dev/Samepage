@@ -127,7 +127,7 @@ class LibraryRepository:
                 id=book.id, content_id=book.content_id, title=book.title,
                 author=book.author, language=book.language, translator=book.translator,
                 publication_year=book.publication_year, chapter_count=book.chapter_count,
-                uploaded_by=book.uploaded_by,
+                description=book.description, uploaded_by=book.uploaded_by,
             ).on_conflict_do_nothing().returning(Book.id)
         )
 

@@ -126,7 +126,7 @@ async def test_add_and_repeat(
     result = response.json()
     assert result["created_at"]
     assert result == {
-        "created_at": result["created_at"], "translator": None, "publication_year": None,
+        "created_at": result["created_at"], "translator": None, "publication_year": None, "description": None,
         "is_published": False, "cover": None, "source_url": None, "attribution": None,
         "book_id": body["id"],
         "title": body["title"],
@@ -524,7 +524,7 @@ async def test_list_by_status(
                 assert set(item) == {
                     "book_id", "title", "author", "language",
                     "status", "progress", "updated_at",
-                    "created_at", "translator", "publication_year", "is_published",
+                    "created_at", "translator", "description", "publication_year", "is_published",
                     "cover", "source_url", "attribution",
                 }
                 assert item["status"] == status
@@ -629,12 +629,13 @@ async def test_public_profile_and_shelves(
             assert response.json()["error"]["code"] == "user_not_found"
     assert (await client.get(path + "/library")).status_code == 422
     for status in ("finished", "postponed", "reading", "reading"):
-        body = {**payload(), "title": uuid4().hex, "status": status, "progress": 0.32,
+        body = {**payload(), "title": uuid4().hex, "description": "Личная", "status": status, "progress": 0.32,
                 "updated_at": "2026-01-01T00:00:00Z"}
         assert (await client.post(URL, headers=other, json=body)).status_code == 201
         page = (await client.get(path + "/library", params={"status": status})).json()
         item = page["items"][0]
         assert item["progress"] == (1 if status == "finished" else 0.32)
+        assert item["description"] is None
         assert "chapters" not in item and item["status"] == status
     assert page["total"] == 2
     before = (await client.get(path)).json()
@@ -908,6 +909,7 @@ async def test_catalog_batch(
         authors=[{"name": "Толстой"}],
         translator=None,
         publication_year=1900,
+        description="  Каталог  " if kind == "provider" else None,
         edition="Первая",
         source_url="https://example.org/test",
         rights=dict(
@@ -931,7 +933,7 @@ async def test_catalog_batch(
         )
         archive.writestr(
             "p.opf",
-            '<package><manifest><item id="pic" properties="cover-image" href="image.png"/>'
+            '<package><metadata><description>Из EPUB</description></metadata><manifest><item id="pic" properties="cover-image" href="image.png"/>'
             '<item id="a" href="a.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/></spine></package>',
         )
         archive.writestr(
@@ -948,6 +950,11 @@ async def test_catalog_batch(
         result = await client.post(URL, json={**payload(), "title": title})
         item = result.raise_for_status().json()
         assert item["book_id"] != private["book_id"] and item["is_published"]
+        expected = "Каталог" if kind == "provider" else "Из EPUB"
+        assert item["description"] == expected
+        page = await client.get("/api/v1/catalog/books", params={"q": title})
+        assert page.json()["items"][0]["description"] == expected
+        assert private["description"] is None
         assert (
             item["source_url"] == source["source_url"]
             and item["attribution"] == "Автор"
@@ -1016,12 +1023,14 @@ async def test_translations(
     await befriend(app, users, client)
     other = headers(app, users[1])
     first = (await client.post(URL, json={**payload(), "progress": 0.4}, headers=other)).json()
-    new = {**payload(), "translator": "Иванов", "publication_year": 1910,
+    new = {**payload(), "translator": "Иванов", "publication_year": 1910, "description": " Аннотация ",
            "chapters": [{"id": 8, "title": "Начало", "text": "Иной перевод"}]}
     sent = (await client.post(RECS, json={"receiver_id": str(users[1]), "book": new})).json()
     assert sent["book"]["translator"] == "Иванов" and not sent["book"]["is_published"]
     saved = (await client.post(f"{RECS}/{sent['id']}/start", headers=other)).json()["library_item"]
     assert saved["book_id"] != first["book_id"] and saved["publication_year"] == 1910
+    assert sent["book"]["description"] is None
+    assert saved["description"] == "Аннотация"
     page = (await client.get(URL + "?status=reading", headers=other)).json()
     assert page["total"] == 2 and page["items"][1]["progress"] == 0.4
     assert (await client.get(URL + "/current")).status_code == 404

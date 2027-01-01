@@ -102,7 +102,7 @@ class LibraryService:
         book = await self.repository.insert_book(Book(
             id=body.id, content_id=cid, title=body.title, author=body.author,
             language=body.language, translator=body.translator,
-            publication_year=body.publication_year,
+            publication_year=body.publication_year, description=body.description,
             chapter_count=len(body.chapters), uploaded_by=user_id,
         ))
         if book is None:
@@ -168,7 +168,7 @@ class LibraryService:
             if await asyncio.to_thread(lambda: all(path.is_file() for path in paths)):
                 links = Cover.links(book.id)
         return BookSummary(
-            cover=links,
+            cover=links, description=book.description if visible else None,
             book_id=book.id, title=book.title, author=book.author, language=book.language,
             translator=book.translator, publication_year=book.publication_year,
             is_published=bool(catalog and catalog.is_published),

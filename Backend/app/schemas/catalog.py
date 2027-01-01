@@ -28,6 +28,7 @@ class Publication(ApiModel):
     cover_file: Text | None = None
     title: Text = Field(max_length=500)
     authors: list[Author] = Field(min_length=1)
+    description: str | None = None
     translator: Text | None
     publication_year: int | None
     edition: Text

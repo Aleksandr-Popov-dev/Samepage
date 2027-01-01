@@ -29,6 +29,7 @@ class CatalogService:
         path = (root / source.file).resolve()
         if not path.is_relative_to(root.resolve()) or path.suffix.lower() != ".epub":
             raise ValueError("Invalid file")
+        chapters, description = await asyncio.to_thread(read_epub, path)
         model = BookModel.model_validate(
             dict(
                 id=uuid4(),
@@ -38,7 +39,8 @@ class CatalogService:
                 translator=source.translator,
                 publication_year=source.publication_year,
                 format_version=1,
-                chapters=await asyncio.to_thread(read_epub, path),
+                description=source.description if source.description is not None else description,
+                chapters=chapters,
             )
         )
         digest = content_hash((c.title, c.text) for c in model.chapters)
@@ -70,6 +72,7 @@ class CatalogService:
                     title=model.title,
                     author=model.author,
                     language=model.language,
+                    description=model.description,
                     translator=model.translator,
                     publication_year=model.publication_year,
                     chapter_count=len(model.chapters),

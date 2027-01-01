@@ -53,7 +53,7 @@ def chapter(root: ET.Element, number: int) -> dict[str, str | int] | None:
     return {"id": number, "title": title or f"Глава {number}", "text": "\n".join(lines)}
 
 
-def read_epub(path: Path) -> list[dict[str, str | int]]:
+def read_epub(path: Path) -> tuple[list[dict[str, str | int]], str | None]:
     with ZipFile(path) as archive:
         remaining = 200 * 1024**2
         if sum(f.file_size for f in archive.infolist()) > remaining:
@@ -95,4 +95,9 @@ def read_epub(path: Path) -> list[dict[str, str | int]]:
                 chapters.append(parsed)
         if not chapters or archive.testzip() is not None:
             raise ValueError("Empty or damaged EPUB")
-        return chapters
+        description = next(
+            (value for node in opf.findall("{*}metadata/{*}description")
+             if (value := "".join(node.itertext()).strip())),
+            None,
+        )
+        return chapters, description

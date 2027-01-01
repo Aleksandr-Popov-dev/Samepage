@@ -1,7 +1,7 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import Field, StrictInt
+from pydantic import Field, StrictInt, field_validator
 
 from app.domain.book_status import BookStatus
 from app.schemas.common import ApiModel, Pagination, UTCDateTime
@@ -28,6 +28,12 @@ class BookModel(ApiModel):
     publication_year: StrictInt | None = Field(default=None, ge=-2147483648, le=2147483647)
     format_version: StrictInt = Field(ge=1, le=2_147_483_647)
     chapters: list[Chapter] = Field(repr=False)
+    description: BookString | None = None
+
+    @field_validator("description")
+    @classmethod
+    def normalize_description(cls, value: str | None) -> str | None:
+        return (value or "").strip() or None
 
 
 class ImportState(ApiModel):
@@ -69,6 +75,7 @@ class BookSummary(ApiModel):
     title: str
     author: str
     language: str
+    description: str | None = None
     translator: str | None
     publication_year: int | None
     is_published: bool
