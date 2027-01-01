@@ -58,25 +58,7 @@ struct BookView: View {
     private func content(height: CGFloat) -> some View {
         switch viewModel.state {
         case .empty:
-            ScrollView {
-                VStack(spacing: 0) {
-                    Image(.landscape).resizable().scaledToFit()
-                        .frame(maxWidth: 284, maxHeight: min(203, height * 0.3))
-                        .accessibilityHidden(true).padding(.top, -20).padding(.bottom, 25)
-                    Text("Откройте книгу").font(.system(size: 30, weight: .bold)).tracking(-0.88)
-                    Text("Выберите файл в формате EPUB в приложении „Файлы“, чтобы начать чтение.")
-                        .font(.system(size: 16)).lineSpacing(3).foregroundStyle(Color(red: 176/255, green: 174/255, blue: 173/255))
-                        .frame(maxWidth: 306).padding(.top, 12)
-                    chooseButton("Выбрать книгу").padding(.top, 29)
-                    if viewModel.downloadFailed {
-                        StatusMessage(text: "Не удалось загрузить книгу с сервера").padding(.top, 16)
-                    }
-                }
-                .frame(maxWidth: .infinity, minHeight: max(0, height - Theme.panelClearance))
-                .multilineTextAlignment(.center).padding(.horizontal, 26)
-                .padding(.bottom, Theme.panelClearance)
-            }
-            .scrollBounceBehavior(.basedOnSize)
+            picker(height: height)
         case .loading:
             ProgressView("Загрузка книги…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -87,17 +69,7 @@ struct BookView: View {
                     }
                 }
         case .error(let message, let canReturn):
-            VStack(spacing: 16) {
-                Image("v2Alert").resizable().frame(width: 34, height: 34)
-                    .foregroundStyle(Theme.accent)
-                Text(message).foregroundStyle(Theme.error)
-                chooseButton("Выбрать другую книгу")
-                if canReturn {
-                    Button("Вернуться к книге", action: viewModel.returnToBook)
-                }
-            }
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 24).padding(.bottom, Theme.panelClearance)
+            picker(height: height, message: message, canReturn: canReturn)
         case .reading(let page, let counter):
             let layout = ReaderLayout(size: page.style.size, compact: viewModel.isPanelVisible)
             BookPageView(page: page, settings: viewModel.settings, selection: viewModel.selection)
@@ -177,6 +149,39 @@ struct BookView: View {
     private func resetTouch() {
         finger = nil
         interrupted = false
+    }
+
+    private func picker(height: CGFloat, message: String? = nil, canReturn: Bool = false) -> some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                Image("v2Book").resizable().frame(width: 68, height: 68)
+                    .foregroundStyle(Theme.accent).accessibilityHidden(true)
+                    .padding(.bottom, 22)
+                Text("Откройте книгу").font(.system(size: 30, weight: .bold)).tracking(-0.88)
+                Text("Выберите книгу в приложении „Файлы“, чтобы начать чтение.")
+                    .font(.system(size: 16)).lineSpacing(3).foregroundStyle(Color(red: 176/255, green: 174/255, blue: 173/255))
+                    .frame(maxWidth: 306).padding(.top, 12)
+                if let message {
+                    Text(message)
+                        .foregroundStyle(Theme.error)
+                        .font(.subheadline)
+                        .padding(.top, 18)
+                        .onAppear { AccessibilityNotification.Announcement(message).post() }
+                }
+                chooseButton(message == nil ? "Выбрать книгу" : "Выбрать другой файл").padding(.top, 29)
+                if canReturn {
+                    Button("Вернуться к книге", action: viewModel.returnToBook)
+                        .frame(minHeight: 44).padding(.top, 12)
+                }
+                if message == nil && viewModel.downloadFailed {
+                    StatusMessage(text: "Не удалось загрузить книгу с сервера").padding(.top, 16)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: max(0, height - Theme.panelClearance))
+            .multilineTextAlignment(.center).padding(.horizontal, 26)
+            .padding(.bottom, Theme.panelClearance)
+        }
+        .scrollBounceBehavior(.basedOnSize)
     }
 
     private func chooseButton(_ title: String) -> some View {

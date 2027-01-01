@@ -69,8 +69,15 @@ final class BookImportTests: BookRepositoryProtocol {
         let original = try #require(model.book)
         await model.openFile(url.appendingPathExtension("txt"))
         #expect(model.book == original)
-        #expect(model.errorMessage == "Неподдерживаемый формат файла. Выберите книгу в формате EPUB.")
+        #expect(model.errorMessage == "Не удалось распознать формат книги.")
         #expect(model.isImporting == false)
+        let broken = try EpubFixture().write(Data([80, 75, 3, 4]))
+        defer { try? FileManager.default.removeItem(at: broken) }
+        await model.openFile(broken)
+        let message = try #require(model.errorMessage)
+        #expect(message.contains(broken.lastPathComponent))
+        await model.handleSelection(.failure(CocoaError(.userCancelled)))
+        #expect(model.errorMessage == message && model.book == original)
         let cancelled = Task { await model.openFile(url) }
         cancelled.cancel()
         await cancelled.value

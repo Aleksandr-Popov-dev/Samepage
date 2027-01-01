@@ -238,7 +238,7 @@ final class BookViewModel: ObservableObject {
             return
         } catch {
             if Task.isCancelled == false {
-                errorMessage = message(for: error as? BookImportError ?? .accessDenied)
+                errorMessage = message(for: error as? BookImportError ?? .accessDenied, file: url.lastPathComponent)
             }
             return
         }
@@ -434,11 +434,11 @@ final class BookViewModel: ObservableObject {
         }
     }
 
-    private func message(for error: BookImportError) -> String {
+    private func message(for error: BookImportError, file: String = "Книга.epub") -> String {
         switch error {
-        case .unsupportedFormat: "Неподдерживаемый формат файла. Выберите книгу в формате EPUB."
+        case .unsupportedFormat: "Не удалось распознать формат книги."
         case .accessDenied: "Не удалось получить доступ к файлу."
-        case .damagedArchive: "Файл книги повреждён и не может быть распакован."
+        case .damagedArchive: "Не удалось распаковать „\(file)“. Архив повреждён или защищён паролем."
         case .tooLarge: "Файл книги слишком большой."
         case .invalidStructure: "Некорректная структура EPUB: не удалось найти содержимое книги."
         case .protectedContent: "Книга защищена от копирования (DRM) и не может быть открыта."
