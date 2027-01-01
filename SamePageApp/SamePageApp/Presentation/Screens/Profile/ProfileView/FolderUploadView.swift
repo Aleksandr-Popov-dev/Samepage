@@ -4,10 +4,33 @@ import UniformTypeIdentifiers
 struct FolderUploadView: View {
     @EnvironmentObject private var model: FolderUploadViewModel
     @EnvironmentObject private var single: LibraryUploadViewModel
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduced
     let close: () -> Void
 
     var body: some View {
-        ProfileOverlayView(title: "Выгрузка из папки", close: close) {
+        ZStack {
+            if let id = model.successID {
+                UploadSuccessView(reduced: reduced)
+                    .task(id: phase) {
+                        guard phase == .active, await model.shouldClose(after: id) else { return }
+                        dismiss()
+                    }
+            } else {
+                form
+            }
+        }
+        .task { await model.open() }
+        .onDisappear { model.closed() }
+    }
+
+    private func dismiss() {
+        model.closed()
+        close()
+    }
+
+    private var form: some View {
+        ProfileOverlayView(title: "Выгрузка из папки", close: dismiss) {
             if let folder = model.folder {
                 Button { model.choose(true) } label: {
                     HStack(spacing: 15) {
@@ -50,14 +73,13 @@ struct FolderUploadView: View {
                 }
             }
         }
-        .task { await model.open() }
         .fileImporter(
             isPresented: Binding(get: { model.choosing }, set: model.choose),
             allowedContentTypes: [.folder], allowsMultipleSelection: false
         ) { result in
             Task { await model.selected(result) }
         } onCancellation: {
-            if model.folder == nil { close() }
+            if model.folder == nil { dismiss() }
         }
     }
 
@@ -80,7 +102,7 @@ struct FolderUploadView: View {
                 Button(singleFile ? "Выгрузить пропущенный файл" : "Выгрузить пропущенные файлы") {
                     Task { await model.resume() }
                 }
-                Button("Готово") { model.done(); close() }
+                Button("Готово") { model.done(); dismiss() }
                     .buttonStyle(ActionButtonStyle(primary: false, overlay: true)).padding(.top, 12)
             }
         }

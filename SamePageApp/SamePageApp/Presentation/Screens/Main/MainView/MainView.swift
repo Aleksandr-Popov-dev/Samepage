@@ -18,7 +18,9 @@ struct MainView: View {
                 Group {
                     switch window {
                     case .folder:
-                        FolderUploadView { viewModel.present(nil) }
+                        FolderUploadView {
+                            if viewModel.overlay == .folder { viewModel.present(nil) }
+                        }
                     case .edit:
                         EditProfileView(user: user, save: auth.saveProfile) { viewModel.present(nil) }
                     }

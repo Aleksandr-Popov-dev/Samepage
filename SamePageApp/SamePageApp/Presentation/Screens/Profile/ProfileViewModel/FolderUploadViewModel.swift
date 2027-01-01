@@ -14,6 +14,7 @@ final class FolderUploadViewModel: ObservableObject {
     @Published private(set) var states: [UploadFileState] = []
     @Published private(set) var summary: UploadSummary?
     @Published private(set) var running = false
+    @Published private(set) var successID: UUID?
     @Published private(set) var pause: UploadPause?
     @Published private(set) var addedCount = 0
 
@@ -26,6 +27,7 @@ final class FolderUploadViewModel: ObservableObject {
     private let background: ContinueUploadUseCase?
     private var userID: UUID?
     private var restored: UploadCheckpoint?
+    private var visible = false
     private var systemStop = false
     private var work: Task<Void, Never>?
 
@@ -43,7 +45,23 @@ final class FolderUploadViewModel: ObservableObject {
 
     // MARK: - Public Methods
 
+    func closed() {
+        visible = false
+        successID = nil
+    }
+
+    func shouldClose(after id: UUID) async -> Bool {
+        guard successID == id else { return false }
+        do {
+            try await Task.sleep(for: .milliseconds(1400))
+            return !Task.isCancelled && successID == id
+        } catch {
+            return false
+        }
+    }
+
     func open() async {
+        visible = true
         guard busy == false else { return }
         busy = true
         defer { busy = false }
@@ -127,6 +145,7 @@ final class FolderUploadViewModel: ObservableObject {
 
     func resetSession(userID: UUID?) {
         cancel()
+        closed()
         clearResult()
         folder = nil
         choosing = false
@@ -151,6 +170,7 @@ final class FolderUploadViewModel: ObservableObject {
     }
 
     private func clearResult() {
+        successID = nil
         files = []
         states = []
         restored = nil
@@ -202,6 +222,7 @@ final class FolderUploadViewModel: ObservableObject {
                 report(folder)
             }
             background?.finish(success: success)
+            if success && visible { successID = UUID() }
         }
         work = task
         await task.value

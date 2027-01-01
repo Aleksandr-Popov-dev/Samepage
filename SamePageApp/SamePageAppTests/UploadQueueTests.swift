@@ -93,12 +93,20 @@ struct UploadQueueTests {
         #expect(model.pause == .file(uploading: true) && sent == 4)
         await model.resume(skip: true)
         #expect(model.pause == .skipped && model.skippedNames.count == 3)
+        #expect(model.successID == nil)
         #expect(model.summary == UploadSummary(found: 5, added: 1, duplicates: 1, failed: 3))
         try FileManager.default.removeItem(at: root.appending(path: "3.epub"))
         try FileManager.default.copyItem(at: root.appending(path: "1.epub"), to: root.appending(path: "3.epub"))
         await model.resume()
         #expect(model.summary == UploadSummary(found: 3, duplicates: 3))
         #expect(model.pause == nil && sent == 7)
+        let success = try #require(model.successID)
+        let timer = Task { await model.shouldClose(after: success) }
+        await Task.yield()
+        model.closed()
+        await model.open()
+        #expect(await timer.value == false)
+        #expect(model.successID == nil)
         #expect(try local.storage.localSource() == nil)
         let summary = try #require(model.summary)
         do {
@@ -128,6 +136,28 @@ struct UploadQueueTests {
         try await queue.execute(files: files, folder: folder, session: sessions.sessionID) { states[$0] = $1 }
         #expect(states.first == .failed("Файл недоступен. Проверьте подключение к iCloud."))
         #expect(states.last == .waiting)
+    }
+
+    @Test
+    func allDuplicates() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = try await setup { request in try response(request, 200) }
+        try FileManager.default.removeItem(at: root.appending(path: "3.epub"))
+        await model.open()
+        await model.start()
+        let id = try #require(model.successID)
+        let start = ContinuousClock.now
+        #expect(await model.shouldClose(after: id))
+        #expect(start.duration(to: .now) >= .milliseconds(1400))
+        model.closed()
+        await model.start()
+        #expect(model.successID == nil && model.summary?.duplicates == 4)
+        await model.open()
+        #expect(model.successID == nil)
+        for reduced in [true, false] {
+            let view = UploadSuccessView(reduced: reduced)
+            #expect(ImageRenderer(content: view.frame(width: 390, height: 844)).cgImage != nil)
+        }
     }
 
     @Test
